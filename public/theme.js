@@ -1,17 +1,52 @@
-const root = document.documentElement
-const preferenceKey = 'tandem:theme'
-let theme = 'dark'
-try {
-  if (localStorage.getItem(preferenceKey) === 'light') theme = 'light'
-} catch {}
-function applyTheme(value) {
-  root.dataset.theme = value
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', value === 'dark' ? '#242322' : '#eeeae2')
-}
-applyTheme(theme)
-document.addEventListener('click', event => {
-  if (!event.target.closest('[data-theme-toggle]')) return
-  theme = root.dataset.theme === 'dark' ? 'light' : 'dark'
-  try { localStorage.setItem(preferenceKey, theme) } catch {}
+(() => {
+  const root = document.documentElement
+  const preferenceKey = 'tandem:theme'
+  const themes = {
+    dark: { name: 'Graphite', mode: 'dark', bg: '#181a1d' },
+    slate: { name: 'Slate', mode: 'dark', bg: '#252b32' },
+    midnight: { name: 'Midnight', mode: 'dark', bg: '#131e30' },
+    black: { name: 'OLED Black', mode: 'dark', bg: '#090a0c' },
+    light: { name: 'Classic Light', mode: 'light', bg: '#f8f9fb' },
+    soft: { name: 'Soft Light', mode: 'light', bg: '#e9edf1' }
+  }
+  const valid = value => Object.hasOwn(themes, value)
+  const read = key => { try { return localStorage.getItem(key) } catch { return null } }
+  const write = (key, value) => { try { localStorage.setItem(key, value) } catch {} }
+  let theme = read(preferenceKey)
+  if (!valid(theme)) theme = 'dark'
+  let lastDark = read(preferenceKey + ':dark')
+  let lastLight = read(preferenceKey + ':light')
+  if (!valid(lastDark) || themes[lastDark].mode !== 'dark') lastDark = 'dark'
+  if (!valid(lastLight) || themes[lastLight].mode !== 'light') lastLight = 'light'
+
+  function applyTheme(value, persist = false) {
+    if (!valid(value)) return
+    theme = value
+    const selected = themes[value]
+    root.dataset.theme = value
+    root.dataset.themeMode = selected.mode
+    if (selected.mode === 'dark') lastDark = value
+    else lastLight = value
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', selected.bg)
+    document.querySelectorAll('[data-theme-choice]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.themeChoice === value))
+    })
+    if (persist) {
+      write(preferenceKey, value)
+      write(preferenceKey + ':' + selected.mode, value)
+    }
+  }
+
+  function picker() {
+    return '<section class="theme-settings" aria-label="Appearance"><h3>Appearance</h3><p class="muted">Choose your theme. Changes apply instantly on this device.</p><div class="theme-options">' + Object.entries(themes).map(([key, option]) =>
+      '<button type="button" class="theme-option" data-theme-choice="' + key + '" aria-pressed="' + (key === theme) + '"><span class="theme-preview theme-preview-' + key + '" aria-hidden="true"><i></i><b>Aa</b><em></em></span><span class="theme-name">' + option.name + '<span class="theme-selected" aria-hidden="true">✓</span></span></button>'
+    ).join('') + '</div></section>'
+  }
+  window.TandemTheme = { picker }
   applyTheme(theme)
-})
+  document.addEventListener('click', event => {
+    const choice = event.target.closest('[data-theme-choice]')
+    if (choice) applyTheme(choice.dataset.themeChoice, true)
+    else if (event.target.closest('[data-theme-toggle]')) applyTheme(themes[theme].mode === 'dark' ? lastLight : lastDark, true)
+  })
+})()
