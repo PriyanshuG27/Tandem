@@ -3,56 +3,126 @@ import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {createHash,randomUUID} from 'node:crypto'
-const env={DATABASE_URL:'mock',TANDEM_KEY_1:randomUUID()}
+import {recoveryMaterial,inviteMaterial,newVault,lockVault,unlockVault,encryptPrivate,decryptPrivate,encryptShared,decryptSnapshot,randomKey,seal,unseal} from './public/crypto.js'
 const db=new DatabaseSync(':memory:')
-const schema=readFileSync('api/study.js','utf8').split('pool.query(`')[1].split('`)')[0].replace('ADD COLUMN IF NOT EXISTS','ADD COLUMN')
+const schema=readFileSync('api/study.js','utf8').split('pool.query(`')[1].split('`)')[0].replaceAll('ADD COLUMN IF NOT EXISTS','ADD COLUMN')
 db.exec(schema)
+const env={DATABASE_URL:'mock',TANDEM_KEY_1:randomUUID()}
 const binding=adapter({query:(s,a)=>({rows:db.prepare(s.replace(/\$\d+/g,'?')).all(...a)})})
 const digest=s=>createHash('sha256').update(s).digest('hex')
 async function request(cookie='',body,status=200,origin='https://unit.test',profile){
  let result={statusCode:200,setHeader(k,v){if(k==='Set-Cookie'){this.cookie=v.split(';')[0];this.cookieFlags=v}},status(v){this.statusCode=v;return this},json(v){this.body=v}}
  const uid=profile??(cookie?db.prepare('SELECT uid FROM tandem_sessions WHERE token_hash=?').get(digest(cookie.split('=')[1]))?.uid:undefined)
  await serve({method:body?'POST':'GET',headers:{cookie,host:'unit.test',origin,'x-tandem':'1','x-tandem-profile':uid,'x-vercel-forwarded-for':'127.0.0.1'},body},result,()=>binding,env)
- assert.equal(result.statusCode,status,JSON.stringify(result.body))
+ assert.equal(result.statusCode,status,result.body?.error)
  return result
 }
+const snapshot=async account=>decryptSnapshot(account.recovery.wrap,(await request(account.cookie)).body)
+async function setup(name,invitation,mode='create',status=200){
+ const recovery=await recoveryMaterial(),profileId=randomUUID(),room=randomUUID(),vault=newVault(invitation.pairing)
+ const payload={op:mode,profileId,room,proof:recovery.proof,inviteProof:invitation.proof,vault:await lockVault(recovery.wrap,profileId,vault),state:await encryptPrivate(vault,profileId,0,name,{}),shared:await encryptShared(invitation.pairing,profileId,0,name,{},room)}
+ const result=await request('',payload,status)
+ return {cookie:result.cookie,profileId,recovery,vault,name,payload,result}
+}
+async function save(account,state,version,room,pair=account.vault.pairing){
+ const payload={op:'save',version,pairTag:pair?.tag||null,state:await encryptPrivate(account.vault,account.profileId,version+1,account.name,state),shared:await encryptShared(pair,account.profileId,version+1,account.name,state,room)}
+ await request(account.cookie,payload)
+ return payload
+}
 await request('',null,401)
-await request('',{op:'recover',code:'invalid'},401)
-const created=await request('',{op:'create',name:'A'})
-const a=created.cookie
-assert.match(created.cookieFlags,/Secure; HttpOnly; SameSite=Strict/)
-assert.equal(created.body.recovery.length,64)
-assert.equal(created.body.invite.length,32)
-assert.equal(db.prepare('SELECT recovery_hash FROM tandem_learners WHERE name=?').get('A').recovery_hash,digest(created.body.recovery))
-assert.equal(db.prepare('SELECT token_hash FROM tandem_sessions').get().token_hash,digest(a.split('=')[1]))
-assert.equal((await request(a)).body.invite,null)
-assert.equal(db.prepare('SELECT invite FROM tandem_learners WHERE name=?').get('A').invite,digest(created.body.invite))
-await request(a+'x',null,401)
-await request(a,{op:'invite'},403,'https://other.test')
-await request(a,{op:'save',name:'A',version:0,state:{notes:{560:'secret'},records:{560:[{result:'Solo',seconds:60,time:123,approach:'answer',cpp:'code'}]}}})
-const b=(await request('',{op:'joinSpace',name:'B',code:created.body.invite})).cookie
-await request('',{op:'joinSpace',name:'C',code:created.body.invite},409)
-const peer=(await request(b)).body.partner
-assert.equal(peer.notes,undefined)
-assert.equal(peer.records[560][0].approach,undefined)
-assert.equal(peer.records[560][0].seconds,60)
-const another=await request('',{op:'create',name:'Other'})
-assert.equal((await request(another.cookie)).body.partner,null)
-await request(another.cookie,{op:'save',name:'A',version:0,state:{}},403,'https://unit.test',(await request(a)).body.profileId)
-const a2=(await request('',{op:'recover',code:created.body.recovery})).cookie
-assert.equal((await request(a2)).body.state.notes[560],'secret')
-const rotated=await request(a,{op:'rotateRecovery'})
+await request('',{op:'recover',proof:'invalid'},401)
+const invitation=await inviteMaterial()
+const a=await setup('Private Alice',invitation)
+assert.match(a.result.cookieFlags,/Secure; HttpOnly; SameSite=Strict/)
+assert.equal(a.result.body.recovery,undefined)
+assert.equal(a.result.body.invite,undefined)
+const stored=db.prepare('SELECT * FROM tandem_learners WHERE uid=?').get(a.profileId)
+assert.equal(stored.name,'Encrypted learner')
+assert.equal(stored.recovery_hash,digest(a.recovery.proof))
+assert.equal(stored.invite,digest(invitation.proof))
+assert.notEqual(a.recovery.proof,a.recovery.wrap)
+assert.notEqual(invitation.proof,invitation.pairing.key)
+assert.equal(db.prepare('SELECT token_hash FROM tandem_sessions').get().token_hash,digest(a.cookie.split('=')[1]))
+await request(a.cookie+'x',null,401)
+await request(a.cookie,{op:'leave'},403,'https://other.test')
+await assert.rejects(unlockVault(randomKey(),a.profileId,stored.vault))
+await assert.rejects(unlockVault(a.recovery.proof,a.profileId,stored.vault))
+const room=(await snapshot(a)).room
+const record={result:'Solo',time:123,seconds:60,hints:0,approach:'my secret approach',cpp:'my secret C++'}
+const privateState={records:{560:[record]},notes:{560:'private notebook text'},chat:[{room:'old',t:10,text:'old private chat'},{room,t:11,text:'room chat secret'}]}
+const firstSave=await save(a,privateState,0,room)
+await request(a.cookie,firstSave,409)
+await request(a.cookie,{op:'save',version:1,pairTag:invitation.pairing.tag,state:{notes:{560:'plaintext'}},shared:null},400)
+const dbText=JSON.stringify(db.prepare('SELECT * FROM tandem_learners').all())
+for(const secret of ['Private Alice','private notebook text','my secret approach','my secret C++','room chat secret','old private chat',a.recovery.code,invitation.code,a.vault.dataKey,invitation.pairing.key])assert.ok(!dbText.includes(secret))
+const aView=await snapshot(a)
+assert.equal(aView.state.notes[560],'private notebook text')
+assert.equal(aView.name,'Private Alice')
+const b=await setup('Private Bob',await inviteMaterial(invitation.code),'joinSpace')
+await setup('Intruder',invitation,'joinSpace',409)
+let bView=await snapshot(b)
+assert.equal(bView.partner.name,'Private Alice')
+assert.equal(bView.partner.notes,undefined)
+assert.equal(bView.partner.records[560][0].approach,undefined)
+assert.equal(bView.partner.records[560][0].seconds,60)
+assert.deepEqual(bView.partner.chat,[{text:'room chat secret',t:11}])
+const rawB=(await request(b.cookie)).body
+assert.deepEqual(rawB.partner.shared.reveals,{})
+assert.equal(rawB.partner.vault,undefined)
+assert.equal(rawB.partner.state,undefined)
+const directShared=await unseal(invitation.pairing.key,rawB.partner.shared.summary,'tandem:shared:'+invitation.pairing.tag+':'+a.profileId+':1:summary')
+assert.equal(directShared.notes,undefined)
+assert.equal(directShared.records[560][0].approach,undefined)
+assert.ok(!JSON.stringify(directShared).includes('private notebook text'))
+await save(b,{records:{560:[{...record,approach:'Bob approach'}]}},0,room)
+assert.equal((await snapshot(b)).partner.records[560][0].approach,'my secret approach')
+assert.equal((await snapshot(a)).partner.records[560][0].approach,'Bob approach')
+const other=await setup('Other person',await inviteMaterial())
+assert.equal((await snapshot(other)).partner,null)
+await request(other.cookie,{op:'leave'},403,'https://unit.test',a.profileId)
+const otherRaw=(await request(other.cookie)).body
+await assert.rejects(decryptPrivate(a.vault,other.profileId,otherRaw.version,otherRaw.state))
+const a2=(await request('',{op:'recover',proof:a.recovery.proof})).cookie
+assert.equal((await decryptSnapshot((await recoveryMaterial(a.recovery.code)).wrap,(await request(a2)).body)).state.notes[560],'private notebook text')
+const re=await recoveryMaterial(),newer={...a.vault,dataKey:randomKey()}
+await request(a.cookie,{op:'rotateRecovery',version:1,pairTag:invitation.pairing.tag,proof:re.proof,vault:await lockVault(re.wrap,a.profileId,newer),state:await encryptPrivate(newer,a.profileId,2,a.name,privateState),shared:await encryptShared(newer.pairing,a.profileId,2,a.name,privateState,room)})
 await request(a2,null,401)
-await request('',{op:'recover',code:created.body.recovery},401)
-const a3=(await request('',{op:'recover',code:rotated.body.recovery})).cookie
-assert.equal((await request(a3)).body.name,'A')
-await request(b,{op:'leave'})
-assert.equal((await request(a)).body.partner,null)
-await request('',{op:'joinSpace',code:created.body.invite,name:'C'},409)
-assert.equal((await request(a,{op:'logout'})).cookie,'__Host-tandem=')
-await request(a,null,401)
-db.prepare('INSERT INTO tandem_learners(uid,name,room,seat,state,seen) VALUES(?,?,?,1,?,?)').run('student-1','Legacy','legacy-room','{}',Date.now())
-const migrated=await request('',{op:'recover',code:env.TANDEM_KEY_1})
-assert.equal((await request(migrated.cookie)).body.name,'Legacy')
-await request('',{op:'recover',code:env.TANDEM_KEY_1},401)
-console.log('Space isolation, hashed credentials, one-use invitations, privacy, recovery rotation, legacy conversion and revoked sessions passed')
+await request('',{op:'recover',proof:a.recovery.proof},401)
+const raw=(await request(a.cookie)).body
+await assert.rejects(decryptSnapshot(a.recovery.wrap,raw))
+await assert.rejects(decryptPrivate(a.vault,a.profileId,2,raw.state))
+assert.equal((await decryptSnapshot(re.wrap,raw)).state.notes[560],'private notebook text')
+a.recovery=re;a.vault=newer
+await request(b.cookie,{op:'leave',version:1,pairTag:invitation.pairing.tag})
+assert.equal((await snapshot(a)).partner,null)
+assert.equal((await snapshot(a)).pairTag,null)
+assert.equal((await snapshot(a)).state.notes[560],'private notebook text')
+assert.equal(db.prepare('SELECT shared FROM tandem_learners WHERE uid=?').get(a.profileId).shared,null)
+await setup('Old invite',invitation,'joinSpace',409)
+const fresh=await inviteMaterial(),freshVault={...newer,pairing:fresh.pairing}
+const oldRoom=(await snapshot(a)).room
+await request(a.cookie,{op:'invite',version:2,pairTag:null,inviteProof:fresh.proof,vault:await lockVault(re.wrap,a.profileId,freshVault),shared:await encryptShared(fresh.pairing,a.profileId,2,a.name,privateState,oldRoom)})
+a.vault=freshVault
+const c=await setup('New partner',fresh,'joinSpace')
+assert.deepEqual((await snapshot(c)).partner.chat,[])
+await assert.rejects(unseal(invitation.pairing.key,(await request(c.cookie)).body.partner.shared.summary,'wrong'))
+await request(a.cookie,{op:'logout'})
+await request(a.cookie,null,401)
+// A previous account is converted on its own device; its previous plaintext and credential are replaced.
+const oldCode=randomKey(),legacyUid='student-1'
+db.prepare('INSERT INTO tandem_learners(uid,name,room,seat,state,seen,recovery_hash) VALUES(?,?,?,1,?,?,?)').run(legacyUid,'Legacy plaintext','legacy-room',JSON.stringify({notes:{1:'old private data'}}),Date.now(),digest(oldCode))
+const legacy=(await request('',{op:'recoverLegacy',code:oldCode})).cookie
+const old=(await request(legacy)).body
+assert.equal(old.legacy,true)
+const migrated=await recoveryMaterial(),migratedVault=newVault()
+await request(legacy,{op:'upgrade',version:old.version,proof:migrated.proof,vault:await lockVault(migrated.wrap,legacyUid,migratedVault),state:await encryptPrivate(migratedVault,legacyUid,old.version+1,old.name,old.state)})
+await request('',{op:'recoverLegacy',code:oldCode},401)
+const after=(await request(legacy)).body
+assert.equal((await decryptSnapshot(migrated.wrap,after)).state.notes[1],'old private data')
+assert.ok(!JSON.stringify(db.prepare('SELECT * FROM tandem_learners WHERE uid=?').get(legacyUid)).includes('old private data'))
+const key=randomKey(),cipher1=await seal(key,{a:1},'test'),cipher2=await seal(key,{a:1},'test')
+assert.notEqual(cipher1,cipher2)
+await assert.rejects(unseal(key,cipher1,'different-context'))
+const parts=cipher1.split('.');parts[2]=(parts[2][0]==='A'?'B':'A')+parts[2].slice(1)
+await assert.rejects(unseal(key,parts.join('.'),'test'))
+console.log('Encrypted database contents, isolated keys, reveal gating, room rotation, recovery, legacy migration, and tamper rejection passed.')

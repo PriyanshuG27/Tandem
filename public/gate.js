@@ -1,27 +1,46 @@
+import {recoveryMaterial,inviteMaterial,newVault,lockVault,encryptPrivate,encryptShared,rememberWrap,rememberedWrap,forgetWrap} from './crypto.js'
 const app=document.querySelector('#app')
 async function call(body,profile){
  const headers={'Content-Type':'application/json','X-Tandem':'1'}
  if(profile)headers['X-Tandem-Profile']=profile
- return fetch('/api/study',body?{method:'POST',headers,body:JSON.stringify(body),cache:'no-store'}:{cache:'no-store'})
+ const response=await fetch('/api/study',body?{method:'POST',headers,body:JSON.stringify(body),cache:'no-store'}:{cache:'no-store'})
+ const result=await response.json()
+ if(!response.ok){const error=Error(result.error||'Unable to connect.');error.status=response.status;throw error}
+ return result
 }
-function credentials(result){
- app.innerHTML='<section class="auth-card"><strong>Tandem / Study desk</strong><h1>Save your recovery code</h1><p>Use this personal code to access your profile on any device. Keep it private, including from your partner.</p><label>Recovery code<textarea readonly rows="3" spellcheck="false"></textarea></label><button class="btn" id="copy-recovery">Copy recovery code</button><div id="invitation"></div><label class="auth-check"><input type="checkbox"> I have saved my recovery code securely.</label><button class="primary" id="continue" disabled>Open study desk →</button></section>'
+function credentials(recovery,invitation,commit){
+ app.innerHTML='<section class="auth-card"><strong>Tandem / Study desk</strong><h1>Save your recovery code</h1><p>This personal code unlocks your encrypted data. Save it somewhere private before continuing. It cannot be retrieved from the server.</p><label>Recovery code<textarea readonly rows="3" spellcheck="false"></textarea></label><button class="btn" id="copy-recovery">Copy recovery code</button><div id="invitation"></div><label class="auth-check"><input type="checkbox"> I have saved my recovery code securely.</label><button class="primary" id="continue" disabled>Secure and open study desk →</button><small role="alert"></small></section>'
  const field=app.querySelector('textarea')
- field.value=result.recovery
+ field.value=recovery.code
  app.querySelector('#copy-recovery').onclick=async()=>{try{await navigator.clipboard.writeText(field.value);app.querySelector('#copy-recovery').textContent='Copied'}catch{field.select()}}
- if(result.invite){
+ if(invitation){
  const container=app.querySelector('#invitation')
- container.innerHTML='<p>Share this one-time invitation with your partner.</p><label>Invitation code<input readonly spellcheck="false"></label><button class="btn">Copy invitation</button>'
- container.querySelector('input').value=result.invite
- container.querySelector('button').onclick=async()=>{try{await navigator.clipboard.writeText(result.invite);container.querySelector('button').textContent='Copied'}catch{container.querySelector('input').select()}}
+ container.innerHTML='<p>Share this one-time invitation with your partner after completing setup.</p><label>Invitation code<input readonly spellcheck="false"></label><button class="btn">Copy invitation</button>'
+ container.querySelector('input').value=invitation.code
+ container.querySelector('button').onclick=async()=>{try{await navigator.clipboard.writeText(invitation.code);container.querySelector('button').textContent='Copied'}catch{container.querySelector('input').select()}}
  }
- app.querySelector('input[type=checkbox]').onchange=e=>app.querySelector('#continue').disabled=!e.target.checked
- app.querySelector('#continue').onclick=()=>location.reload()
+ const confirm=app.querySelector('input[type=checkbox]'),button=app.querySelector('#continue'),alert=app.querySelector('small')
+ confirm.onchange=()=>button.disabled=!confirm.checked
+ button.onclick=async()=>{
+ button.disabled=true;confirm.disabled=true
+ try{await commit();location.reload()}catch(error){alert.textContent=error.message;confirm.disabled=false;button.disabled=!confirm.checked}
+ }
 }
-function login(mode='create'){
- const name=mode!=='recover'
- const code=mode!=='create'
- app.innerHTML='<section class="auth-card"><strong>Tandem / Study desk</strong><h1>'+({create:'Create a study space',joinSpace:'Join a study space',recover:'Welcome back'}[mode])+'</h1><div class="auth-options"><button type="button" class="btn" data-mode="create">Create space</button><button type="button" class="btn" data-mode="joinSpace">Join space</button><button type="button" class="btn" data-mode="recover">Recover</button></div><form>'+(name?'<label>Display name<input name="name" required maxlength="26" autocomplete="nickname"></label>':'')+(code?'<label>'+(name?'Invitation code':'Personal recovery code')+'<input name="code" required maxlength="128" type="password" autocomplete="off" spellcheck="false"></label>':'')+'<button class="primary">'+({create:'Create private space',joinSpace:'Join private space',recover:'Open study desk'}[mode])+' →</button><small role="alert"></small></form><p class="muted">'+({create:'Create a space for two study partners.',joinSpace:'Ask your partner for their one-time invitation code.',recover:'Use the personal recovery code you saved when creating or joining.'}[mode])+'</p></section>'
+async function enrol(mode,data){
+ const name=data.name.trim().slice(0,26)
+ if(!name)throw Error('Enter your display name.')
+ const recovery=await recoveryMaterial(),invitation=await inviteMaterial(mode==='joinSpace'?data.code:undefined)
+ const uid=crypto.randomUUID(),room=crypto.randomUUID(),vault=newVault(invitation.pairing)
+ const state={},payload={op:mode,profileId:uid,room,proof:recovery.proof,inviteProof:invitation.proof,vault:await lockVault(recovery.wrap,uid,vault),state:await encryptPrivate(vault,uid,0,name,state),shared:await encryptShared(invitation.pairing,uid,0,name,state,room)}
+ credentials(recovery,mode==='create'?invitation:null,async()=>{
+ rememberWrap(uid,recovery.wrap)
+ await call(payload)
+ })
+}
+function login(mode='create',locked=null){
+ const name=mode==='create'||mode==='joinSpace',code=mode!=='create'
+ app.innerHTML='<section class="auth-card"><strong>Tandem / Study desk</strong><h1>'+({create:'Create a study space',joinSpace:'Join a study space',recover:'Unlock your study desk',legacy:'Upgrade an older profile'}[mode])+'</h1>'+(locked?'':'<div class="auth-options"><button type="button" class="btn" data-mode="create">Create space</button><button type="button" class="btn" data-mode="joinSpace">Join space</button><button type="button" class="btn" data-mode="recover">Recover</button></div>')+'<form>'+(name?'<label>Display name<input name="name" required maxlength="26" autocomplete="nickname"></label>':'')+(code?'<label>'+(name?'Invitation code':mode==='legacy'?'Previous recovery code':'T2 personal recovery code')+'<input name="code" required maxlength="128" type="password" autocomplete="off" spellcheck="false"></label>':'')+'<button class="primary">'+({create:'Create encrypted space',joinSpace:'Join encrypted space',recover:'Unlock study desk',legacy:'Unlock for upgrade'}[mode])+' →</button><small role="alert"></small></form><p class="muted">'+({create:'Study data is encrypted on your device.',joinSpace:'Ask your partner for their one-time invitation code.',recover:'Enter the personal recovery code you saved. Only your device can derive the encryption key.',legacy:'Use this option only for a profile created before end-to-end encryption.'}[mode])+'</p>'+(locked?'<button type="button" class="btn" id="logout">Sign out and switch profile</button>':mode==='recover'?'<button type="button" class="btn" data-mode="legacy">Upgrade a previous code</button>':'')+'</section>'
+ if(locked)app.dataset.profile=locked.profileId
  for(const button of app.querySelectorAll('[data-mode]')){
  button.setAttribute('aria-pressed',String(button.dataset.mode===mode))
  button.onclick=()=>login(button.dataset.mode)
@@ -32,24 +51,46 @@ function login(mode='create'){
  button.disabled=true
  try{
  const data=Object.fromEntries(new FormData(e.target))
- const response=await call({op:mode,...data})
- const result=await response.json()
- if(!response.ok){alert.textContent=result.error;return}
- if(result.recovery)return credentials(result)
+ if(name){await enrol(mode,data);return}
+ if(mode==='recover'){
+ const material=await recoveryMaterial(data.code)
+ const result=await call({op:'recover',proof:material.proof})
+ rememberWrap(result.profileId,material.wrap)
+ }else{
+ if(/^T2-/i.test(data.code.trim()))throw Error('Use Recover for a T2 code.')
+ await call({op:'recoverLegacy',code:data.code})
+ }
  location.reload()
- }catch{alert.textContent='Connection lost. Try again.'}
+ }catch(error){alert.textContent=error.message}
  finally{button.disabled=false}
  }
 }
+async function upgrade(snapshot){
+ app.dataset.profile=snapshot.profileId
+ app.innerHTML='<section class="auth-card"><strong>Tandem / Study desk</strong><h1>Encrypt your existing profile</h1><p>Your device will encrypt your existing progress, notes, code and chat, and replace your recovery code. Existing partners will need to pair again using a new encrypted invitation.</p><button class="primary" id="upgrade">Upgrade private storage</button><button class="btn" id="logout">Sign out</button><small role="alert"></small></section>'
+ app.querySelector('#upgrade').onclick=async e=>{
+ e.target.disabled=true
+ try{
+ const recovery=await recoveryMaterial(),vault=newVault(),uid=snapshot.profileId
+ const payload={op:'upgrade',version:snapshot.version,proof:recovery.proof,vault:await lockVault(recovery.wrap,uid,vault),state:await encryptPrivate(vault,uid,snapshot.version+1,snapshot.name,snapshot.state)}
+ credentials(recovery,null,async()=>{
+ rememberWrap(uid,recovery.wrap)
+ await call(payload,uid)
+ })
+ }catch(error){app.querySelector('small').textContent=error.message;e.target.disabled=false}
+ }
+}
 async function open(){
- const r=await call()
- if(r.ok){await import('./app.js');return}
- if(r.status!==401)throw Error((await r.json()).error)
- login()
+ let result
+ try{result=await call()}catch(error){if(error.status===401){login();return}throw error}
+ if(result.legacy){await upgrade(result);return}
+ if(!rememberedWrap(result.profileId)){login('recover',result);return}
+ await import('./app.js')
 }
 open().catch(e=>app.textContent='Unable to load Tandem. '+e.message)
 document.addEventListener('click',async e=>{
  if(e.target.closest('#logout')&&confirm('Sign out on this device?')){
- if((await call({op:'logout'},app.dataset.profile)).ok)location.reload()
+ try{await call({op:'logout'},app.dataset.profile);forgetWrap(app.dataset.profile);location.reload()}
+ catch(error){app.querySelector('small')&&(app.querySelector('small').textContent=error.message)}
  }
 })

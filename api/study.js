@@ -10,6 +10,9 @@ CREATE TABLE IF NOT EXISTS tandem_learners (
   UNIQUE (room, seat)
 );
 ALTER TABLE tandem_learners ADD COLUMN IF NOT EXISTS recovery_hash TEXT;
+ALTER TABLE tandem_learners ADD COLUMN IF NOT EXISTS vault TEXT;
+ALTER TABLE tandem_learners ADD COLUMN IF NOT EXISTS pair_tag TEXT;
+ALTER TABLE tandem_learners ADD COLUMN IF NOT EXISTS shared TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS tandem_recovery_unique ON tandem_learners(recovery_hash);
 CREATE TABLE IF NOT EXISTS tandem_sessions (
   token_hash TEXT PRIMARY KEY, uid TEXT NOT NULL REFERENCES tandem_learners(uid) ON DELETE CASCADE,

@@ -1,5 +1,6 @@
 import icons from './icons.js'
 import {trace,examples} from './trace.js'
+import {activePair,decryptSnapshot,encryptPrivate,encryptShared,inviteMaterial,lockVault,recoveryMaterial,randomKey,rememberedWrap,rememberWrap,forgetWrap} from './crypto.js'
 const $=s=>document.querySelector(s),app=$('#app'),modal=$('#modal'),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const ic=(k,n=20)=>'<svg aria-hidden="true" viewBox="0 0 24 24" width="'+n+'" height="'+n+'" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+(icons[k]||'')+'</svg>'
 const btn=(a,t,i='',style='btn')=>'<button type="button" class="'+style+'" data-a="'+a+'">'+(i?ic(i,17):'')+t+'</button>'
@@ -12,12 +13,14 @@ function toast(t){$('#toast').textContent=t;$('#toast').className='show';clearTi
 let profileId
 async function api(body){
 let r=await fetch('/api/study',body?{method:'POST',headers:{'Content-Type':'application/json','X-Tandem':'1','X-Tandem-Profile':profileId},body:JSON.stringify(body)}:{cache:'no-store',headers:profileId?{'X-Tandem-Profile':profileId}:{}})
-if(r.status===401||r.status===403){location.reload();throw Error('Your session changed. Sign in again.')}
+if(r.status===401||r.status===403){if(profileId)forgetWrap(profileId);location.reload();throw Error('Your session changed. Sign in again.')}
 if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'Cannot sync. Check the server and try again.')
 return r.json()}
 const get=p=>fetch(p).then(r=>r.json())
-let [D,L,U]=await Promise.all([get('data.json'),get('catalog.json'),api()]).catch(e=>{app.textContent='Tandem could not load. '+e.message;throw e})
-profileId=U.profileId;app.dataset.profile=profileId
+const [D,L,initial]=await Promise.all([get('data.json'),get('catalog.json'),api()])
+profileId=initial.profileId;app.dataset.profile=profileId
+let wrap=rememberedWrap(profileId),U,pendingRecovery
+try{U=await decryptSnapshot(wrap,initial)}catch(error){forgetWrap(profileId);location.reload();throw error}
 const storageKey=key=>'tandem:'+profileId+':'+key
 const rows=Object.fromEntries(D.bank.map(x=>[x[2],x]))
 let S=U.state,peer=U.partner,day=S.day||1,page='desk',id=sessionStorage[storageKey('last')]*1||560,tab='Visualise',step=2,playing,speed=1,hint=0,custom={},viewDay=day,filter='',search='',saving=false
@@ -194,21 +197,34 @@ $('#steps').innerHTML=timeline()
 let el=$('.bracket'),now=el.getBoundingClientRect()
 if(now.width>0&&!matchMedia('(prefers-reduced-motion:reduce)').matches)el.animate([{transform:'translateX('+(old.x-now.x)+'px) scaleX('+old.width/now.width+')',transformOrigin:'left'},{transform:'none',transformOrigin:'left'}],{duration:280,easing:'ease-out'})
 }
+async function encryptedUpdate(vault=U.vault){
+ const version=U.version+1
+ return {version:U.version,pairTag:U.pairTag,state:await encryptPrivate(vault,profileId,version,U.name,S),shared:await encryptShared(activePair(vault,U.pairTag),profileId,version,U.name,S,U.room)}
+}
 async function save(message='Saved'){
 if(saving)throw Error('Save in progress. Try again in a moment.');saving=true
-try{let r=await api({op:'save',name:U.name,state:S,version:U.version});U.version=r.version;if(message)toast(message);return true}finally{saving=false}}
+try{let r=await api({op:'save',...await encryptedUpdate()});U.version=r.version;if(message)toast(message);return true}finally{saving=false}}
 async function refresh(body){
-let v=await api(body)
+let raw=await api(body)
+if(saving||raw.version<U.version)return
+let v=await decryptSnapshot(wrap,raw)
 if(saving||v.version<U.version)return
 let old=JSON.stringify(peer),changed=v.version>U.version
 if((changed||old!==JSON.stringify(v.partner))&&!body&&(modal.open||document.activeElement?.matches('input,textarea,select')||playing))return
 if(changed){S={records:{},notes:{},chat:[],az:{},mocks:{},...v.state};day=S.day||1}
-if(v.invite)visibleInvite=v.invite;else if(!v.hasInvite||v.partner)visibleInvite=null
+if(!v.hasInvite||v.partner||v.pairTag!==U.pairTag)visibleInvite=null
 U=v;peer=v.partner
 if((changed||old!==JSON.stringify(peer))&&!modal.open&&!document.activeElement.matches('input,textarea,select')&&!playing)render()
 }
 setInterval(()=>{if(!document.hidden&&!saving)refresh().catch(()=>{})},12000)
-function roomDialog(){popup('Private study room',peer?'<p>Connected to '+esc(peer.name)+'. Leaving keeps each person’s own attempts and notes.</p>'+btn('leave','Leave room','Users'):'<p>Both of you open the same hosted site. Create a one-time code and send it privately, or join with a code.</p>'+field('Your name','<input id="name" maxlength="26" value="'+esc(U.name==='Learner'?'':U.name)+'" placeholder="Enter a display name">')+(visibleInvite?'<div class="tools"><code>'+esc(visibleInvite)+'</code>'+btn('copy','Copy code','Copy')+'</div>':'')+btn('new',U.hasInvite?'Replace code':'Create code','Link','primary')+'<hr>'+field('Partner’s invite code','<input id="code" placeholder="32 characters" autocomplete="off">')+btn('join','Join room','Users'))}
+function roomDialog(){popup('Private study room',peer?'<p>Connected to '+esc(peer.name)+'. Leaving keeps each person’s own attempts and notes.</p>'+btn('leave','Leave room','Users'):'<p>Create a one-time encrypted invitation and send it privately, or join with a code. Your shared progress becomes visible to your partner.</p>'+field('Your name','<input id="name" maxlength="26" value="'+esc(U.name==='Learner'?'':U.name)+'" placeholder="Enter a display name">')+(visibleInvite?'<div class="tools"><textarea readonly rows="3">'+esc(visibleInvite)+'</textarea>'+btn('copy','Copy code','Copy')+'</div>':'')+btn('new',U.hasInvite?'Replace code':'Create code','Link','primary')+'<hr>'+field('Partner’s invite code','<input id="code" placeholder="TI2-…" type="password" autocomplete="off">')+btn('join','Join room','Users'))}
+async function pairRoom(action,code){
+ const invitation=await inviteMaterial(action==='join'?code:undefined)
+ const vault={...U.vault,pairing:invitation.pairing}
+ const shared=await encryptShared(invitation.pairing,profileId,U.version,U.name,S,action==='join'?null:U.room)
+ await refresh({op:action==='join'?'join':'invite',version:U.version,pairTag:U.pairTag,inviteProof:invitation.proof,vault:await lockVault(wrap,profileId,vault),shared})
+ if(action==='new')visibleInvite=invitation.code
+}
 async function copy(t){try{await navigator.clipboard.writeText(t);toast('Copied')}catch{popup('Copy text','<textarea readonly rows="6">'+esc(t)+'</textarea>')}}
 let mockInt
 function showMock(j){
@@ -257,13 +273,24 @@ if(a==='copy')return copy(visibleInvite)
 if(a==='new'||a==='join'||a==='rename'){
 let name=$('#name').value.trim();if(!name)throw Error('Enter your name first.')
 if(a==='rename'){let b=Number($('#baseCount').value);if(!Number.isInteger(b)||b<0||b>10000)throw Error('Use a whole number from 0 to 10,000.');S.baseline=b}
-U.name=name;await save('');if(a!=='rename')await refresh({op:a==='new'?'invite':'join',code:$('#code')?.value})
+U.name=name;await save('');if(a!=='rename')await pairRoom(a,$('#code')?.value)
 if(a==='new')roomDialog();else modal.close();return render()}
-if(a==='leave'){if(!confirm('Disconnect both study partners?'))return;await refresh({op:'leave'});modal.close();return render()}
+if(a==='leave'){if(!confirm('Disconnect both study partners?'))return;await refresh({op:'leave',version:U.version,pairTag:U.pairTag});modal.close();return render()}
 if(a==='send'){let text=$('#message').value.trim();if(!text)return;S.chat.push({t:Date.now(),text,room:U.room});try{await save('Sent')}catch(e){S.chat.pop();throw e}return render()}
 if(a==='settings')return profile()
-if(a==='rotateRecovery'){if(!confirm('Replace your recovery code and sign out other devices?'))return;const r=await api({op:'rotateRecovery'});return popup('Save your new recovery code','<p>Your previous code is now invalid. Keep this new code private.</p><textarea id="newRecovery" readonly rows="3">'+esc(r.recovery)+'</textarea>'+btn('copyRecovery','Copy recovery code','Copy'))}
+if(a==='rotateRecovery'){pendingRecovery=await recoveryMaterial();return popup('Save your new recovery code','<p>Save this code privately before activating it. Activation replaces your current recovery code and signs out other devices.</p><textarea id="newRecovery" readonly rows="3">'+esc(pendingRecovery.code)+'</textarea>'+btn('copyRecovery','Copy recovery code','Copy')+'<p><label><input type="checkbox" id="savedRecovery"> I have saved the new code.</label></p>'+btn('activateRecovery','Activate recovery code','LockKeyhole','primary'))}
 if(a==='copyRecovery')return copy($('#newRecovery').value)
+if(a==='activateRecovery'){
+ if(!pendingRecovery||!$('#savedRecovery').checked)throw Error('Save your new recovery code first.')
+ if(saving)throw Error('Save in progress. Try again.')
+ saving=true
+ try{
+ const material=pendingRecovery,vault={...U.vault,dataKey:randomKey()}
+ const r=await api({op:'rotateRecovery',proof:material.proof,vault:await lockVault(material.wrap,profileId,vault),...await encryptedUpdate(vault)})
+ wrap=material.wrap;rememberWrap(profileId,wrap);U.vault=vault;U.version=r.version;pendingRecovery=null;modal.close();toast('Recovery code replaced')
+ }finally{saving=false}
+ return
+}
 if(a==='restore'){
  const file=$('#backup').files[0]
  if(!file||file.size>1300000)throw Error('Choose a JSON backup smaller than 1.3 MB.')

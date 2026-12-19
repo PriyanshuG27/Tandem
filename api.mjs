@@ -1,70 +1,87 @@
+import {createHash,randomUUID} from 'node:crypto'
 const send=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}})
-import {createHash,randomBytes} from 'node:crypto'
-export const inviteCode=()=>randomBytes(16).toString('hex').toUpperCase()
-export const inviteHash=code=>createHash('sha256').update(code).digest('hex')
-export const normaliseInvite=value=>{const code=typeof value==='string'?value.replace(/[ -]/g,'').toUpperCase():'';return /^[0-9A-F]{32}$/.test(code)?code:null}
+export const hash=value=>createHash('sha256').update(value).digest('hex')
+export const validProof=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value)
+export const validUid=value=>typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value)
+export const envelope=(value,max=1800000)=>typeof value==='string'&&value.length<=max&&/^e1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,}$/.test(value)
 const map=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)
-const optionalText=(value,max)=>value===undefined||(typeof value==='string'&&value.length<=max)
-const optionalNumber=value=>value===undefined||Number.isFinite(value)
+export function validShared(value){
+ return map(value)&&Object.keys(value).length===2&&envelope(value.summary)&&map(value.reveals)&&Object.keys(value.reveals).length<=1000&&Object.entries(value.reveals).every(([tag,cipher])=>validProof(tag)&&envelope(cipher))
+}
+export const validAccount=body=>validProof(body.proof)&&envelope(body.vault,4000)&&envelope(body.state)
+const storedShared=value=>value?JSON.parse(value):null
+
 export async function api(req,db,uid){
  if(!uid)return send({error:'Please sign in to use Tandem.'},401)
- const url=new URL(req.url), now=Date.now()
+ const url=new URL(req.url),now=Date.now()
  const sql=(s,...args)=>db.prepare(s).bind(...args)
  const own=()=>sql('SELECT * FROM learners WHERE uid=?',uid).first()
- const other=r=>sql('SELECT * FROM learners WHERE room=? AND uid!=?',r.room,r.uid).first()
- let issuedInvite=null, row=await own()
- if(!row){
- await sql('INSERT OR IGNORE INTO learners(uid,name,room,seat,state,seen) VALUES(?,?,?,1,?,?)',uid,'Learner',crypto.randomUUID(),'{}',now).run()
- row=await own()
+ const other=row=>sql('SELECT * FROM learners WHERE room=? AND uid!=?',row.room,uid).first()
+ let row=await own()
+ if(!row)return send({error:'Profile unavailable.'},401)
+ const clearRoom=async()=>{
+ const partner=await other(row)
+ if(partner)await sql('UPDATE learners SET room=?,seat=1,invite=NULL,pair_tag=NULL,shared=NULL WHERE uid=?',randomUUID(),partner.uid).run()
+ await sql('UPDATE learners SET room=?,seat=1,invite=NULL,pair_tag=NULL,shared=NULL WHERE uid=?',randomUUID(),uid).run()
  }
  if(req.method==='POST'){
- if(req.headers.get('x-tandem')!=='1'||(req.headers.get('origin')&&req.headers.get('origin')!==url.origin))return send({error:'Invalid request origin.'},403)
- let input=await req.text()
- if(input.length>1100000)return send({error:'Too much data. Export your progress first.'},413)
+ if(req.headers.get('x-tandem')!=='1'||req.headers.get('origin')!==url.origin)return send({error:'Invalid request origin.'},403)
  let body
- try{body=JSON.parse(input)}catch{return send({error:'Invalid request.'},400)}
- if(!body||typeof body!=='object')return send({error:'Invalid request.'},400)
+ try{body=await req.json()}catch{return send({error:'Invalid request.'},400)}
+ if(!map(body))return send({error:'Invalid request.'},400)
+ const current=()=>body.version===row.version&&body.pairTag===(row.pair_tag||null)
+ const validUpdate=()=>envelope(body.state)&&(row.pair_tag?validShared(body.shared):body.shared===null)
+ if(!row.vault&&body.op!=='upgrade')return send({error:'Upgrade this profile to encrypted storage first.'},409)
  switch(body.op){
- case 'save':{
- if(!body.state||typeof body.state!=='object'||typeof body.name!=='string'||!body.name.trim())return send({error:'Add a display name.'},400)
- const data=body.state
- if(!map(data)||(data.records!==undefined&&!map(data.records))||(data.day!==undefined&&(!Number.isInteger(data.day)||data.day<1||data.day>90))||(data.baseline!==undefined&&(!Number.isInteger(data.baseline)||data.baseline<0||data.baseline>10000))||
- Object.entries(data.records||{}).some(([id,arr])=>!/^\d{1,5}$/.test(id)||!Array.isArray(arr)||arr.some(item=>!map(item)||!Number.isFinite(item.seconds)||item.seconds<0||!Number.isFinite(item.time)||!['Solo','Helped','Stuck','Old'].includes(item.result)||!optionalNumber(item.hints)||!optionalText(item.approach,60000)||!optionalText(item.cpp,60000)))||
- (data.notes!==undefined&&(!map(data.notes)||Object.values(data.notes).some(note=>!optionalText(note,60000))))||
- (data.az!==undefined&&(!map(data.az)||Object.values(data.az).some(n=>!Number.isInteger(n)||n<0)))||
- (data.mocks!==undefined&&(!map(data.mocks)||Object.values(data.mocks).some(m=>!map(m)||!optionalNumber(m.start)||!optionalNumber(m.score)||(m.scores!==undefined&&(!Array.isArray(m.scores)||m.scores.length!==2||m.scores.some(n=>!(typeof n==='number'||typeof n==='string')||!/^[0-5]$/.test(String(n))))))))||
- (data.chat!==undefined&&(!Array.isArray(data.chat)||data.chat.some(m=>!m||typeof m.text!=='string'||m.text.length>500||!Number.isFinite(m.t)))))return send({error:'Invalid study records.'},400)
- let saved=await sql('UPDATE learners SET state=?,name=?,version=version+1,seen=? WHERE uid=? AND version=? RETURNING version',JSON.stringify(body.state),body.name.trim().slice(0,26),now,uid,body.version).first()
- if(!saved)return send({error:'Your progress changed in another tab. Reload before saving.'},409)
- return send(saved)}
- case 'invite':
- if(await other(row))return send({error:'Room already full.'},409)
- issuedInvite=inviteCode()
- await sql('UPDATE learners SET invite=? WHERE uid=? AND seat=1',inviteHash(issuedInvite),uid).run();break
+ case 'upgrade':
+ if(row.vault||body.version!==row.version)return send({error:'Profile changed. Reload before upgrading.'},409)
+ if(!validAccount(body))return send({error:'Invalid encrypted profile.'},400)
+ await clearRoom()
+ await sql('UPDATE learners SET name=?,state=?,vault=?,recovery_hash=?,version=version+1,seen=? WHERE uid=?', 'Encrypted learner',body.state,body.vault,hash(body.proof),now,uid).run()
+ await sql('DELETE FROM tandem_sessions WHERE uid=? AND token_hash!=?',uid,body.sessionHash).run()
+ break
+ case 'save':
+ if(!current())return send({error:'Your progress or space changed. Reload before saving.'},409)
+ if(!validUpdate())return send({error:'Invalid encrypted study data.'},400)
+ await sql('UPDATE learners SET state=?,shared=?,version=version+1,seen=? WHERE uid=?',body.state,body.shared?JSON.stringify(body.shared):null,now,uid).run()
+ return send({version:row.version+1})
+ case 'invite':{
+ if(!current())return send({error:'Your space changed. Reload and try again.'},409)
+ if(await other(row))return send({error:'Space already full.'},409)
+ if(!validProof(body.inviteProof)||!envelope(body.vault,4000)||!validShared(body.shared))return send({error:'Invalid encrypted invitation.'},400)
+ const tag=hash(body.inviteProof)
+ await sql('UPDATE learners SET invite=?,pair_tag=?,vault=?,shared=? WHERE uid=? AND seat=1',tag,tag,body.vault,JSON.stringify(body.shared),uid).run()
+ break}
  case 'join':{
- const invitation=normaliseInvite(body.code)
- if(!invitation)return send({error:'Enter all 32 invite characters.'},400)
- const token=inviteHash(invitation)
- let target=await sql('SELECT * FROM learners WHERE invite=? AND uid!=? AND seat=1',token,uid).first()
- if(!target||await other(row)||await other(target))return send({error:'Code invalid, already used, or room full.'},409)
- let ok=await sql('UPDATE learners SET room=?,seat=2,invite=NULL WHERE uid=? AND seat=1 AND EXISTS(SELECT 1 FROM learners WHERE room=? AND invite=? AND seat=1) AND NOT EXISTS(SELECT 1 FROM learners WHERE room=? AND seat=2) RETURNING seat',target.room,uid,target.room,token,row.room).first()
- if(!ok)return send({error:'This room is no longer available.'},409)
- await sql('UPDATE learners SET invite=NULL WHERE uid=?',target.uid).run();break}
- case 'leave':{
- await sql('UPDATE learners SET room=?,seat=1,invite=NULL WHERE room=? AND uid!=?',crypto.randomUUID(),row.room,uid).run()
- await sql('UPDATE learners SET room=?,seat=1,invite=NULL WHERE uid=?',crypto.randomUUID(),uid).run();break}
- default:return send({error:'Unknown action'},400)
+ if(!current()||await other(row))return send({error:'Leave your current space before joining.'},409)
+ if(!validProof(body.inviteProof)||!envelope(body.vault,4000)||!validShared(body.shared))return send({error:'Invalid encrypted invitation.'},400)
+ const tag=hash(body.inviteProof)
+ const target=await sql('SELECT * FROM learners WHERE invite=? AND uid!=? AND seat=1 AND vault IS NOT NULL',tag,uid).first()
+ if(!target||await sql('SELECT uid FROM learners WHERE room=? AND seat=2',target.room).first())return send({error:'Invitation invalid, already used, or space full.'},409)
+ await sql('UPDATE learners SET room=?,seat=2,invite=NULL,pair_tag=?,vault=?,shared=? WHERE uid=? AND seat=1',target.room,tag,body.vault,JSON.stringify(body.shared),uid).run()
+ await sql('UPDATE learners SET invite=NULL WHERE uid=?',target.uid).run()
+ break}
+ case 'leave':
+ if(!current())return send({error:'Your space changed. Reload and try again.'},409)
+ await clearRoom()
+ break
+ case 'rotateRecovery':
+ if(!current())return send({error:'Your profile changed. Reload and try again.'},409)
+ if(!validAccount(body)||!validUpdate())return send({error:'Invalid encrypted recovery update.'},400)
+ await sql('UPDATE learners SET recovery_hash=?,vault=?,state=?,shared=?,version=version+1 WHERE uid=?',hash(body.proof),body.vault,body.state,body.shared?JSON.stringify(body.shared):null,uid).run()
+ await sql('DELETE FROM tandem_sessions WHERE uid=? AND token_hash!=?',uid,body.sessionHash).run()
+ return send({version:row.version+1})
+ default:return send({error:'Unknown action.'},400)
  }
  row=await own()
  }else if(now-row.seen>18000)await sql('UPDATE learners SET seen=? WHERE uid=?',now,uid).run()
- let state=JSON.parse(row.state), peer=await other(row),partner=null
- if(peer){
- let data=JSON.parse(peer.state),records={}
- for(let [id,a] of Object.entries(data.records||{})){
- if(!/^\d{1,5}$/.test(id)||!Array.isArray(a))continue
- records[id]=a.map(({time,result,seconds,hints,approach,cpp})=>({time,result,seconds,hints,...(state.records?.[id]?.length?{approach,cpp}:{})}))
+ if(!row.vault)return send({legacy:true,profileId:uid,name:row.name,state:JSON.parse(row.state),version:row.version,room:row.room})
+ let partner=null
+ const peer=await other(row)
+ if(peer?.vault&&row.pair_tag&&row.pair_tag===peer.pair_tag&&peer.shared){
+ const ownShared=storedShared(row.shared),peerShared=storedShared(peer.shared)
+ const reveals=Object.fromEntries(Object.entries(peerShared.reveals).filter(([tag])=>Object.hasOwn(ownShared?.reveals||{},tag)))
+ partner={profileId:peer.uid,version:peer.version,online:now-peer.seen<45000,shared:{summary:peerShared.summary,reveals}}
  }
- partner={name:peer.name,online:now-peer.seen<45000,records,chat:(data.chat||[]).filter(m=>m.room===row.room).map(({text,t})=>({text,t})),mocks:Object.fromEntries(Object.entries(data.mocks||{}).filter(([k,m])=>/^\d+$/.test(k)&&Number.isInteger(m?.score)).map(([k,m])=>[k,{score:m.score}]))}
- }
- return send({room:row.room,name:row.name,version:row.version,state,invite:partner?null:issuedInvite,hasInvite:!!row.invite,profileId:uid,partner})
+ return send({profileId:uid,room:row.room,version:row.version,state:row.state,vault:row.vault,pairTag:row.pair_tag||null,hasInvite:!!row.invite,partner})
 }
