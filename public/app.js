@@ -73,13 +73,13 @@ setInterval(tick,1000)
 const routes=[['desk','House','Study desk'],['today','ListChecks','Today'],['map','Map','Roadmap'],['bank','BookOpen','Problems'],['library','Layers','Learn'],['review','RotateCcw','Review'],['journal','NotebookPen','Journal'],['mock','Timer','Mocks'],['room','Users','Together'],['stats','ChartNoAxesColumn','Insights']]
 function popup(title,html){modal.innerHTML='<div class="between"><h2>'+title+'</h2>'+ib('close','X','Close')+'</div>'+html;if(!modal.open)modal.showModal()}
 function shell(body){
-let dark=page==='map'
+const roadmap=page==='map'
 const focused=document.body.classList.contains('focus')
-document.body.className=dark?'dark':''
+document.body.className=roadmap?'roadmap':''
 if(focused)document.body.classList.add('focus')
 let nav=routes.map(([k,i,t])=>'<button class="nav '+(k===page?'on':'')+'" title="'+t+'" aria-label="'+t+'" data-a="'+k+'">'+ic(i,21)+'<span>'+t+'</span></button>').join('')
 const practice=currentPractice(),crumb=practice?'<span>'+ (practice.mode==='mixed'?'Mixed practice':'Cold re-solve')+'</span>':btn('today','Day '+String(day).padStart(2,0),'','text')+'<em>/</em><span>'+esc(D.days[day-1][1])+'</span>'+(page==='desk'?'<em>/</em><b>#'+id+'</b>':'')
-app.innerHTML='<header>'+brand+'<div class="crumb">'+crumb+'</div><div class="headerEnd">'+(peer?btn('room',avatar(me())+avatar(peer.name,'second')+'<span>'+(peer.online?'2 online':'Together')+'</span>','','people'):btn('invite',partnerLabel(),'UserPlus','invite'))+ib('search','Search','Find a problem')+ib('focus','Maximize','Toggle focus view')+'</div></header><div class="layout"><nav>'+nav+'<div class="spacer"></div>'+ib('settings','Settings','Profile and data')+'</nav>'+body+'</div>'
+app.innerHTML='<header>'+brand+'<div class="crumb">'+crumb+'</div><div class="headerEnd">'+(peer?btn('room',avatar(me())+avatar(peer.name,'second')+'<span>'+(peer.online?'2 online':'Together')+'</span>','','people'):btn('invite',partnerLabel(),'UserPlus','invite'))+'<button type="button" class="icon theme-toggle" data-theme-toggle aria-label="Toggle color theme" title="Toggle color theme"><span class="theme-sun">'+ic('Sun')+'</span><span class="theme-moon">'+ic('Moon')+'</span></button>'+ib('search','Search','Find a problem')+ib('focus','Maximize','Toggle focus view')+'</div></header><div class="layout"><nav>'+nav+'<div class="spacer"></div>'+ib('settings','Settings','Profile and data')+'</nav>'+body+'</div>'
 tick()
 }
 function field(l,input){return '<label>'+l+input+'</label>'}
