@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {createHash,randomUUID} from 'node:crypto'
 import {createSaveQueue} from './public/sync.js'
+import {activityByDay,streak,pairStreak,heatmap,weeklyStats,weaknesses,sharedWeakness,adaptivePlan,nextReview,cleanAvailability,overlapSlots,topicFor,localDay} from './public/study-tools.js'
+import {sameStudyState} from './public/offline.js'
 import {recoveryMaterial,inviteMaterial,shortInvitation,shortJoin,pairingHandshake,activePair,newVault,lockVault,unlockVault,encryptPrivate,decryptPrivate,encryptShared,decryptSnapshot,randomKey,seal,unseal} from './public/crypto.js'
 const db=new DatabaseSync(':memory:')
 const schema=readFileSync('api/study.js','utf8').split('database().query(`')[1].split('`)')[0].replaceAll('ADD COLUMN IF NOT EXISTS','ADD COLUMN')
@@ -54,7 +56,7 @@ await assert.rejects(unlockVault(randomKey(),a.profileId,stored.vault))
 await assert.rejects(unlockVault(a.recovery.proof,a.profileId,stored.vault))
 const room=(await snapshot(a)).room
 const record={result:'Solo',time:123,seconds:60,hints:0,approach:'my secret approach',cpp:'my secret C++'}
-const privateState={records:{560:[record]},notes:{560:'private notebook text'},chat:[{room:'old',t:10,text:'old private chat'},{room,t:11,text:'room chat secret'}]}
+const privateState={records:{560:[{...record,confidence:5}]},notes:{560:'private notebook text'},mistakes:[{id:'private-entry',text:'private journal mistake'}],resume:{id:560,tab:'Practice'},plan:{items:[{id:560,reason:'private practice'}]},team:{room,goal:12,availability:{timezone:'Asia/Kolkata',slots:[{day:0,start:'18:00',end:'20:00'}]}},chat:[{room:'old',t:10,text:'old private chat'},{room,t:11,text:'room chat secret'}]}
 queryCount=0
 const firstSave=await save(a,privateState,0,room)
 assert.equal(queryCount,1)
@@ -62,7 +64,7 @@ await request(a.cookie,firstSave)
 await request(a.cookie,{...firstSave,state:await encryptPrivate(a.vault,a.profileId,1,a.name,{notes:{560:'stale change'}})},409)
 await request(a.cookie,{op:'save',version:1,pairTag:invitation.pairing.tag,state:{notes:{560:'plaintext'}},shared:null},400)
 const dbText=JSON.stringify(db.prepare('SELECT * FROM tandem_learners').all())
-for(const secret of ['Private Alice','private notebook text','my secret approach','my secret C++','room chat secret','old private chat',a.recovery.code,invitation.code,a.vault.dataKey,invitation.pairing.key])assert.ok(!dbText.includes(secret))
+for(const secret of ['Private Alice','private notebook text','private journal mistake','private practice','Asia/Kolkata','my secret approach','my secret C++','room chat secret','old private chat',a.recovery.code,invitation.code,a.vault.dataKey,invitation.pairing.key])assert.ok(!dbText.includes(secret))
 const aView=await snapshot(a)
 queryCount=0
 assert.equal((await request(a.cookie,null,200,'https://unit.test',a.profileId,aView.syncToken)).body.unchanged,true)
@@ -74,6 +76,12 @@ await setup('Intruder',invitation,'joinSpace',409)
 let bView=await snapshot(b)
 assert.equal(bView.partner.name,'Private Alice')
 assert.equal(bView.partner.notes,undefined)
+assert.equal(bView.partner.mistakes,undefined)
+assert.equal(bView.partner.plan,undefined)
+assert.equal(bView.partner.resume,undefined)
+assert.equal(bView.partner.records[560][0].confidence,undefined)
+assert.equal(bView.partner.team.goal,12)
+assert.deepEqual(bView.partner.team.availability.slots,[{day:0,start:'18:00',end:'20:00'}])
 assert.equal(bView.partner.records[560][0].approach,undefined)
 assert.equal(bView.partner.records[560][0].seconds,60)
 assert.deepEqual(bView.partner.chat,[{text:'room chat secret',t:11}])
@@ -83,6 +91,9 @@ assert.equal(rawB.partner.vault,undefined)
 assert.equal(rawB.partner.state,undefined)
 const directShared=await unseal(invitation.pairing.key,rawB.partner.shared.summary,'tandem:shared:'+invitation.pairing.tag+':'+a.profileId+':1:summary')
 assert.equal(directShared.notes,undefined)
+assert.equal(directShared.mistakes,undefined)
+assert.equal(directShared.resume,undefined)
+assert.equal(directShared.plan,undefined)
 assert.equal(directShared.records[560][0].approach,undefined)
 assert.ok(!JSON.stringify(directShared).includes('private notebook text'))
 await save(b,{records:{560:[{...record,approach:'Bob approach'}]}},0,room)
@@ -224,3 +235,30 @@ const conflict=createSaveQueue({prepare:async item=>item.state,send:async()=>{co
 conflict.enqueue({state:5});await assert.rejects(conflict.flush());assert.equal(conflict.status().blocked,true)
 await assert.rejects(conflict.flush());conflict.discard();assert.equal(conflict.status().dirty,false)
 console.log('Single-query saves, conditional sync, coalesced optimistic writes, retry and conflict handling passed.')
+
+const testNow=new Date(2026,11,19,15).getTime(),dayBefore=new Date(2026,11,18,10).getTime(),twoBefore=new Date(2026,11,17,10).getTime()
+const personal={1:[{result:'Solo',time:twoBefore,seconds:600},{result:'Stuck',time:dayBefore,seconds:2100,hints:2,due:testNow-1}],2:[{result:'Helped',time:testNow,seconds:1800,hints:1,due:testNow-1}],3:[{result:'Old',time:testNow,seconds:0}]}
+const partnerRecords={1:[{result:'Stuck',time:dayBefore,seconds:1200}],2:[{result:'Helped',time:testNow,seconds:900}]}
+const activity=activityByDay(personal),partnerActivity=activityByDay(partnerRecords)
+assert.equal(streak(activity,localDay(testNow)).current,3)
+assert.equal(pairStreak(activity,partnerActivity,localDay(testNow)).current,2)
+assert.equal(heatmap(activity,partnerActivity,localDay(testNow)).flat().filter(cell=>cell.own&&cell.peer).length,2)
+const weekly=weeklyStats(personal,testNow);assert.equal(weekly.solves,2);assert.equal(weekly.attempts,3);assert.equal(weekly.active,3)
+const testTopics={1:'Dynamic programming',2:'Dynamic programming',3:'Arrays & two pointers',4:'Dynamic programming',5:'Graphs'}
+const weak=weaknesses(personal,testTopics,testNow);assert.equal(weak[0].topic,'Dynamic programming');assert.ok(weak[0].score>=35)
+assert.equal(sharedWeakness(weak,weaknesses(partnerRecords,testTopics,testNow))[0].topic,'Dynamic programming')
+const testBank=[[1,'Core',1,'A','DP'],[1,'Core',2,'B','DP'],[1,'Core',3,'C','Arrays'],[1,'Swap',4,'D','DP'],[1,'Core',5,'E','Graphs']]
+const plan=adaptivePlan({records:personal,bank:testBank,topics:testTopics,core:[5],target:4,now:testNow})
+assert.equal(plan.items.length,4);assert.equal(new Set(plan.items.map(item=>item.id)).size,4);assert.ok(plan.items.some(item=>item.reason==='Due for review'));assert.ok(plan.items.some(item=>item.id===4&&item.reason.startsWith('Focus')))
+assert.equal(nextReview([], 'Stuck',5,testNow).gap,1);assert.equal(nextReview([], 'Solo',5,testNow).gap,7);assert.ok(nextReview([{result:'Solo',gap:14}],'Solo',5,testNow).gap>14);assert.ok(nextReview([{result:'Solo',gap:14}],'Solo',1,testNow).gap<nextReview([{result:'Solo',gap:14}],'Solo',5,testNow).gap)
+assert.equal(topicFor([1,'Core',1,'','Weighted shortest paths']),'Graphs')
+const one=cleanAvailability({timezone:'Asia/Kolkata',slots:[{day:1,start:'18:00',end:'20:00'},{day:9,start:'12:00',end:'19:00'}]}),two=cleanAvailability({timezone:'Asia/Kolkata',slots:[{day:1,start:'19:00',end:'21:00'}]})
+assert.deepEqual(overlapSlots(one,two),[{day:1,start:'19:00',end:'20:00'}])
+assert.deepEqual(overlapSlots(one,cleanAvailability({timezone:'UTC',slots:[{day:1,start:'13:00',end:'14:00'}]}),testNow),[{day:1,start:'18:30',end:'19:30'}])
+let connected=false,offlineRequests=0
+const offlineQueue=createSaveQueue({prepare:async item=>item.state,send:async()=>{offlineRequests++},canSend:()=>connected,delay:1000})
+offlineQueue.enqueue({state:'encrypted pending'});await assert.rejects(offlineQueue.flush());assert.equal(offlineRequests,0);assert.equal(offlineQueue.status().dirty,true)
+connected=true;await offlineQueue.flush();assert.equal(offlineRequests,1);assert.equal(offlineQueue.status().dirty,false)
+assert.equal(sameStudyState({notes:{1:'a'},records:{2:[]}}, {records:{2:[]},notes:{1:'a'}}),true)
+assert.equal(sameStudyState({notes:{1:'a'}},{notes:{1:'b'}}),false)
+console.log('Adaptive plans, reviews, personal and shared insights, heatmaps, streaks, availability, private journal isolation, and offline queue passed.')

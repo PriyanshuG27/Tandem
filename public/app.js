@@ -1,8 +1,11 @@
 import icons from './icons.js'
 import {trace,examples} from './trace.js'
 import {activePair,decryptSnapshot,encryptPrivate,decryptPrivate,encryptShared,inviteMaterial,shortInvitation,shortJoin,normaliseShort,downloadRecovery,lockVault,recoveryMaterial,randomKey,rememberedWrap,rememberWrap,forgetWrap,seal,unseal} from './crypto.js'
-import {initialSnapshot,initialAssets,waitBeforeLogout} from './gate.js'
+import {initialSnapshot,initialAssets,initialOffline,offlineAuthProof,waitBeforeLogout} from './gate.js'
 import {createSaveQueue} from './sync.js'
+import {cacheSnapshot,writePending,clearPending,storedPending,pendingForProfile,sameStudyState} from './offline.js'
+import {topicFor,adaptivePlan,nextReview,localDay,shiftDay,attempts,cleanTeam,cleanAvailability,mistakeKinds,weekDays} from './study-tools.js'
+import {activityView,recapView,weaknessView,teamView,adaptiveView,reviewView,journalView} from './study-ui.js'
 const $=s=>document.querySelector(s),app=$('#app'),modal=$('#modal'),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const ic=(k,n=20)=>'<svg aria-hidden="true" viewBox="0 0 24 24" width="'+n+'" height="'+n+'" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+(icons[k]||'')+'</svg>'
 const btn=(a,t,i='',style='btn')=>'<button type="button" class="'+style+'" data-a="'+a+'">'+(i?ic(i,17):'')+t+'</button>'
@@ -14,12 +17,20 @@ const drafts={}
 let timeout
 function toast(t){$('#toast').textContent=t;$('#toast').className='show';clearTimeout(timeout);timeout=setTimeout(()=>$('#toast').className='',3400)}
 let profileId
+let localMode=initialOffline,authRecovery=null
 async function api(body,token){
+if(!navigator.onLine){localMode=true;throw Error('You are offline. Changes are saved locally.')}
 const headers=profileId?{'X-Tandem-Profile':profileId}:{}
 if(token)headers['X-Tandem-Sync']=token
-let r=await fetch('/api/study',body?{method:'POST',headers:{...headers,'Content-Type':'application/json','X-Tandem':'1'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)}:{cache:'no-store',headers,signal:AbortSignal.timeout(20000)})
+const request=()=>fetch('/api/study',body?{method:'POST',headers:{...headers,'Content-Type':'application/json','X-Tandem':'1'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)}:{cache:'no-store',headers,signal:AbortSignal.timeout(20000)})
+let r=await request()
+if(r.status===401&&offlineAuthProof&&profileId){
+ authRecovery??=fetch('/api/study',{method:'POST',headers:{'Content-Type':'application/json','X-Tandem':'1'},body:JSON.stringify({op:'recover',proof:offlineAuthProof}),signal:AbortSignal.timeout(20000)}).then(async response=>response.ok&&(await response.json()).profileId===profileId).catch(()=>false).finally(()=>{authRecovery=null})
+ if(await authRecovery)r=await request()
+}
 if(r.status===401||r.status===403){if(profileId)forgetWrap(profileId);location.reload();const error=Error('Your session changed. Sign in again.');error.status=r.status;throw error}
 if(!r.ok){const error=Error((await r.json().catch(()=>({}))).error||'Cannot sync. Check the server and try again.');error.status=r.status;throw error}
+localMode=false
 return r.json()}
 const get=p=>fetch(p).then(r=>r.json())
 const [assets,initial]=await Promise.all([initialAssets||Promise.all([get('data.json'),get('catalog.json')]),initialSnapshot?Promise.resolve(initialSnapshot):api()])
@@ -29,10 +40,13 @@ let wrap=rememberedWrap(profileId),U,pendingRecovery
 try{U=await decryptSnapshot(wrap,initial)}catch(error){forgetWrap(profileId);location.reload();throw error}
 const storageKey=key=>'tandem:'+profileId+':'+key
 const rows=Object.fromEntries(D.bank.map(x=>[x[2],x]))
+const topics=Object.fromEntries(D.bank.map(row=>[row[2],topicFor(row,L[row[2]])]))
 let S=U.state,peer=U.partner,day=S.day||1,page='desk',id=sessionStorage[storageKey('last')]*1||560,tab='Visualise',step=2,playing,speed=1,hint=0,custom={},viewDay=day,filter='',search='',saving=false
 if(!rows[id])id=560
 if(!L[id]||id!==560){tab='Practice';step=0}
 S.records??={};S.notes??={};S.mocks??={};S.chat??=[];S.az??={}
+const legacyClockKeys=new Map()
+let journalMode='all',recapOffset=0,positionTimer=null
 const me=()=>U.name==='Learner'?'You':U.name,latest=(i,r=S.records)=>r?.[i]?.at(-1),done=i=>!!latest(i)&&latest(i).result!=='Stuck'
 const inviteCode=()=>U.hasInvite?U.vault.pairing?.code||null:null
 const partnerLabel=()=>U.handshake||U.pairError?'Verify partner':'Invite partner'
@@ -42,12 +56,19 @@ const link=i=>'https://leetcode.com/problems/'+rows[i][3].toLowerCase().replace(
 const lc=i=>'<a target="_blank" rel="noopener noreferrer" class="btn" href="'+link(i)+'">LeetCode '+ic('ExternalLink',15)+'</a>'
 const avatar=(n,c='')=>'<span class="avatar '+c+'">'+esc(n[0].toUpperCase())+'</span>'
 const brand='<button data-a="desk" class="brand"><svg width="35" height="32" viewBox="0 0 35 32" fill="currentColor"><path d="M1 23 16 2h7L8 23zm9 5L25 7h7L17 28z"/></svg>Tandem</button>'
-let clock=JSON.parse(sessionStorage[storageKey('clock'+id)]||'{}')
+function loadClock(problem){
+ if(S.clocks?.[problem])return {...S.clocks[problem]}
+ const key=storageKey('clock'+problem),value=sessionStorage.getItem(key)
+ if(value)try{legacyClockKeys.set(problem,key);return JSON.parse(value)}catch{}
+ return {}
+}
+let clock=loadClock(id)
 const elapsed=()=>Math.floor(((clock.ms||0)+(clock.start?Date.now()-clock.start:0))/1000)
 function tick(){document.querySelectorAll('[data-clock]').forEach(el=>el.textContent=fmt(elapsed()))}
-function pause(){if(clock.start){clock.ms=(clock.ms||0)+Date.now()-clock.start;delete clock.start}sessionStorage[storageKey('clock'+id)]=JSON.stringify(clock)}
+function storeClock(){S.clocks??={};S.clocks[id]={...clock}}
+function pause(){if(clock.start){clock.ms=(clock.ms||0)+Date.now()-clock.start;delete clock.start}storeClock()}
 setInterval(tick,1000)
-const routes=[['desk','House','Study desk'],['today','ListChecks','Today'],['map','Map','Roadmap'],['bank','BookOpen','Problems'],['library','Layers','Learn'],['review','RotateCcw','Review'],['mock','Timer','Mocks'],['room','Users','Together'],['stats','ChartNoAxesColumn','Insights']]
+const routes=[['desk','House','Study desk'],['today','ListChecks','Today'],['map','Map','Roadmap'],['bank','BookOpen','Problems'],['library','Layers','Learn'],['review','RotateCcw','Review'],['journal','NotebookPen','Journal'],['mock','Timer','Mocks'],['room','Users','Together'],['stats','ChartNoAxesColumn','Insights']]
 function popup(title,html){modal.innerHTML='<div class="between"><h2>'+title+'</h2>'+ib('close','X','Close')+'</div>'+html;if(!modal.open)modal.showModal()}
 function shell(body){
 let dark=page==='map'
@@ -167,12 +188,17 @@ function sanitise(raw){
   if(!/^\d+$/.test(i)||!rows[i]||!Array.isArray(entries)||!entries.length)continue
   result.records[i]=entries.map(e=>{
    if(!['Old','Solo','Stuck','Helped'].includes(e.result)||!Number.isFinite(e.time)||!Number.isFinite(e.due)||!Number.isFinite(e.seconds))throw Error('This file contains an invalid attempt.')
-   return {result:e.result,time:e.time,due:e.due,gap:Number(e.gap)||1,hints:Number(e.hints)||0,seconds:Math.max(0,Math.floor(e.seconds)),approach:good(e.approach),cpp:good(e.cpp)}
+   return {result:e.result,time:e.time,due:e.due,gap:Number(e.gap)||1,confidence:Math.min(5,Math.max(1,Number(e.confidence)||3)),hints:Number(e.hints)||0,seconds:Math.max(0,Math.floor(e.seconds)),approach:good(e.approach),cpp:good(e.cpp)}
   })
  }
  for(let [i,n] of Object.entries(obj.notes||{}))if(/^\d+$/.test(i)&&rows[i])result.notes[i]=good(n,60000)
  for(let [i,n] of Object.entries(obj.az||{}))if(/^\d+$/.test(i)&&D.az[i]&&Number.isInteger(n))result.az[i]=Math.max(0,Math.min(n,D.az[i][1]))
  for(let [i,m] of Object.entries(obj.mocks||{}))if(/^\d+$/.test(i)&&D.days[i-1]?.[2].length===2&&Array.isArray(m.scores)&&m.scores.length===2&&m.scores.every(n=>/^[0-5]$/.test(String(n))))result.mocks[i]={scores:m.scores.map(Number),score:m.scores.map(Number).reduce((a,b)=>a+b,0)}
+ result.studyTarget=Number.isInteger(obj.studyTarget)?Math.max(1,Math.min(10,obj.studyTarget)):5
+ result.clocks={};for(const [problem,value] of Object.entries(obj.clocks||{}))if(rows[problem]&&value&&Number.isFinite(value.ms))result.clocks[problem]={ms:Math.max(0,Math.min(86400000,value.ms)),hint:Math.max(0,Math.min(3,Number(value.hint)||0))}
+ result.mistakes=Array.isArray(obj.mistakes)?obj.mistakes.filter(e=>rows[e?.problem]&&mistakeKinds.includes(e.kind)&&typeof e.text==='string'&&e.text.trim()&&Number.isFinite(e.time)).slice(0,1000).map(e=>({id:crypto.randomUUID(),problem:Number(e.problem),kind:e.kind,text:good(e.text,6000),fix:good(e.fix,6000),time:e.time,resolved:!!e.resolved})):[]
+ if(obj.resume&&rows[obj.resume.id])result.resume={id:Number(obj.resume.id),tab:good(obj.resume.tab,20),step:Math.max(0,Math.min(10000,Number(obj.resume.step)||0)),hint:Math.max(0,Math.min(3,Number(obj.resume.hint)||0)),clock:{ms:Math.max(0,Math.min(86400000,Number(obj.resume.clock?.ms)||0))},...(Array.isArray(obj.resume.input)&&typeof obj.resume.input[0]==='string'?{input:[good(obj.resume.input[0],2000),Number(obj.resume.input[1])||0]}:{})}
+ result.team=obj.team?.room===U.room?{room:U.room,...cleanTeam(obj.team,U.room)}:S.team
  return result
 }
 function statSummary(){
@@ -182,29 +208,72 @@ function statSummary(){
  const card=(label,v)=>'<div><small>'+label+'</small><strong>'+v+'</strong></div>'
  return '<div class="summary">'+card('New solves',fresh)+card('Total with baseline',fresh+(S.baseline||0))+card('Solo attempts',all.filter(a=>a.result==='Solo').length)+card('Active days',uniqueDays.size)+'</div><p class="muted">Set your starting LeetCode count in Settings. Earlier solves and review rows are excluded from new solves. Counts use your own logs.</p>'
 }
-function important(){
- const pending=Object.keys(S.records).filter(i=>['Helped','Stuck'].includes(latest(i)?.result)).sort((a,b)=>latest(a).due-latest(b).due)
- return pending.length?'<h3>Revisit these patterns</h3>'+pending.slice(0,6).map(i=>btn('q:'+i,esc(L[i]?.[9]||rows[i][4])+'<small>#'+i+' · '+esc(latest(i).result)+'</small>','','maprow')).join(''):''
-}
 function profile(){
  popup('Profile & data',field('Display name','<input id="name" value="'+esc(U.name)+'" maxlength="26">')+field('Starting LeetCode count','<input type="number" min="0" max="10000" id="baseCount" value="'+(S.baseline??0)+'">')+btn('rename','Save profile','Check','primary')+'<hr><p>Export a personal backup including private notes and code. Chat stays in the room.</p>'+btn('export','Export JSON','Download')+field('Restore a progress backup','<input id="backup" type="file" accept=".json,application/json">')+btn('restore','Import selected file','History')+'<p class="muted">Restoring replaces your study data after confirmation. Export a copy first.</p><p>Replace your recovery code and sign out other devices if it may have been exposed.</p>'+btn('rotateRecovery','Replace recovery code','LockKeyhole')+'<button type="button" class="btn" id="logout">Sign out</button>')
 }
+const context=()=>({S,peer,U,D,L,rows,topics,me,esc,btn,offset:recapOffset})
+function makePlan(){return {...adaptivePlan({records:S.records,bank:D.bank,topics,core:D.days[day-1][2],target:S.studyTarget||5}),day}}
+function currentPlan(){const p=S.plan;return p?.date===localDay()&&p.day===day&&p.target===(S.studyTarget||5)&&Array.isArray(p.items)&&p.items.every(item=>rows[item.id])?p:makePlan()}
+function ensurePlan(){const p=currentPlan();if(p!==S.plan){S.plan=p;queueSave('')}}
+function restorePosition(){
+ const position=S.resume
+ if(!position||!rows[position.id])return
+ id=Number(position.id);tab=['Practice','Hints','Visualise','Lesson','C++','Notes'].includes(position.tab)&&L[id]?position.tab:position.tab==='Notes'?'Notes':'Practice'
+ hint=Math.min(3,Math.max(0,Number(position.hint)||0));step=Math.max(0,Number(position.step)||0)
+ custom={};if(examples[id]&&Array.isArray(position.input)&&typeof position.input[0]==='string')try{trace(id,...position.input);custom[id]=position.input}catch{}
+ clock={ms:Math.max(0,Number(position.clock?.ms)||0),hint}
+ if(Number.isFinite(position.clock?.start)&&position.clock.start<=Date.now()&&Date.now()-position.clock.start<86400000)clock.start=position.clock.start
+ if(tab==='Visualise')step=Math.min(step,model().steps.length-1)
+}
+function rememberPosition(immediate=true){
+ const value={id,tab,step,hint,clock:{ms:clock.ms||0,...(clock.start?{start:clock.start}:{})},...(custom[id]?{input:custom[id]}:{})}
+ if(JSON.stringify(S.resume)!==JSON.stringify(value)){
+ S.resume=value;clearTimeout(positionTimer)
+ if(immediate)queueSave('');else positionTimer=setTimeout(()=>queueSave(''),350)
+ }
+}
+function editMistake(entry){
+ popup(entry?'Edit private mistake':'New private mistake',field('LeetCode problem number','<input id="mistakeProblem" type="number" min="1" value="'+(entry?.problem||id)+'">')+field('Mistake type','<select id="mistakeKind">'+mistakeKinds.map(kind=>'<option '+(kind===entry?.kind?'selected':'')+'>'+esc(kind)+'</option>').join('')+'</select>')+field('What happened?','<textarea id="mistakeText" rows="3" maxlength="6000">'+esc(entry?.text||'')+'</textarea>')+field('What will you do differently?','<textarea id="mistakeFix" rows="3" maxlength="6000">'+esc(entry?.fix||'')+'</textarea>')+'<p class="muted">This entry stays in your encrypted personal notebook.</p>'+btn('saveMistake:'+(entry?.id||'new'),'Save private entry','Check','primary'))
+}
+function saveMistake(entryId){
+ const problem=Number($('#mistakeProblem').value),kind=$('#mistakeKind').value,text=$('#mistakeText').value.trim(),fix=$('#mistakeFix').value.trim()
+ if(!rows[problem])throw Error('Choose a problem in the Tandem bank.')
+ if(!mistakeKinds.includes(kind)||!text)throw Error('Describe the mistake.')
+ S.mistakes??=[]
+ const previous=S.mistakes.find(e=>e.id===entryId),entry={id:previous?.id||crypto.randomUUID(),problem,kind,text:text.slice(0,6000),fix:fix.slice(0,6000),time:previous?.time||Date.now(),resolved:previous?.resolved||false}
+ if(previous)S.mistakes[S.mistakes.indexOf(previous)]=entry;else S.mistakes.push(entry)
+ queueSave('Private mistake saved');modal.close();goto('journal')
+}
+function teamSettings(){return cleanTeam(S.team,U.room)}
+function updateTeam(change){S.team={room:U.room,...teamSettings(),...change};queueSave('Partner settings saved');modal.close();render()}
+function showHeat(key){
+ const list=(records,name)=>'<h3>'+esc(name)+'</h3>'+attempts(records).filter(a=>localDay(a.time)===key&&a.result!=='Old'&&rows[a.id]).map(a=>btn('q:'+a.id,esc(rows[a.id][3])+'<small>'+esc(a.result)+' · '+Math.round(a.seconds/60)+' min</small>','','maprow')).join('')||''
+ const own=attempts(S.records).filter(a=>localDay(a.time)===key&&a.result!=='Old')
+ const other=attempts(peer?.records).filter(a=>localDay(a.time)===key&&a.result!=='Old')
+ return popup(new Date(key+'T12:00:00').toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'}),(own.length?list(S.records,me()):'<p>No personal study attempts that day.</p>')+(peer?(other.length?list(peer.records,peer.name):'<p>'+esc(peer.name)+' had no study attempts.</p>'):''))
+}
 function pageBody(){
 if(page==='library')return library()
+if(page==='journal')return journalView({...context(),mode:journalMode})
 let [n,t,core,extra,tip]=D.days[day-1]
-if(page==='today')return title('Day '+day+' of 90',t,btn('map','Change day','CalendarDays'))+'<p>'+esc(tip)+'</p><h3>Core · '+core.filter(done).length+' / '+core.length+'</h3>'+table(core)+(extra.length?'<h3>Optional</h3>'+table(extra):'')+'<h3>Recent activity</h3>'+loglist()
+if(page==='today')return '<div class="study-page-head"><div><small>DAY '+day+' OF 90</small><h1>Today’s practice</h1><p>'+esc(t)+'</p></div><div class="study-section-actions">'+(S.resume&&rows[S.resume.id]?btn('resume','Resume question','Play','primary'):'')+btn('map','Roadmap','CalendarDays')+'</div></div>'+adaptiveView({...context(),plan:currentPlan()})+'<section class="study-section"><h2>Curriculum · '+esc(t)+'</h2><p>'+esc(tip)+'</p><h3>Core · '+core.filter(done).length+' / '+core.length+'</h3>'+table(core)+(extra.length?'<h3>Optional</h3>'+table(extra):'')+'</section><h3>Recent activity</h3>'+loglist()
 if(page==='map')return title('90-day study plan','Roadmap',btn('today','Current day','CalendarDays'))+D.groups.map(([a,b,name])=>'<details class="block" '+(day>=a&&day<=b?'open':'')+'><summary><small>'+String(a).padStart(2,'0')+' – '+b+'</small>'+name+'</summary>'+D.days.slice(a-1,b).map(([j,x,c])=>'<button data-a="day:'+j+'" class="maprow '+(day===j?'selected':'')+'"><small>Day '+j+'</small>'+x+'<span>'+c.filter(done).length+' / '+c.length+'</span></button>').join('')+'</details>').join('')
 if(page==='bank')return title('515 questions','Problem bank')+'<div class="tools"><input type="search" id="find" placeholder="Find by title, LC number or pattern" value="'+esc(search)+'"><select id="filter">'+['All','Core','Stretch','Swap','Review','With lesson','Unsolved'].map(x=>'<option '+(x===filter?'selected':'')+'>'+x+'</option>').join('')+'</select></div><div id="results">'+results()+'</div>'
-if(page==='review')return title('Spaced repetition','Review')+'<p>Retry stuck questions tomorrow, helped solves in 3 days and solo solves in 7. Successful retries move to 21 and then 45 days.</p><h3>Due now</h3>'+(due().length?table(due()):'<p>Nothing due yet.</p>')+'<h3>Upcoming</h3>'+Object.keys(S.records).filter(i=>latest(i).due>Date.now()).sort((a,b)=>latest(a).due-latest(b).due).map(i=>btn('q:'+i,esc(rows[i][3])+'<small>'+when(latest(i).due)+'</small>','','maprow')).join('')
+if(page==='review')return '<div class="study-page-head"><div><small>SPACED REPETITION</small><h1>Review schedule</h1><p>Intervals adapt to your confidence, results and previous attempts.</p></div></div>'+reviewView(context())
 if(page==='mock')return title('17 timed pairs','Blind mocks')+'<p>Use fresh questions. Give each solution one point each for approach, correct code, speed, testing and complexity.</p>'+D.days.filter(d=>d[2].length===2).map(([j,t,c,e,f])=>'<div class="mock"><b>Day '+j+'</b><div>'+c.map(i=>'<a href="'+link(i)+'" target="_blank" rel="noopener">#'+i+' '+ic('ExternalLink',14)+'</a>').join('')+'</div><small>'+(parseInt(f)||70)+' min</small><span>'+esc(S.mocks[j]?.score??'—')+' / 10</span>'+btn('mock:'+j,S.mocks[j]?.start?'Resume':'Open','Timer')+'</div>').join('')
-if(page==='room')return title('Private room','Together',btn('invite',peer?'Manage room':'Invite partner','Users'))+(peer?'<p>'+esc(me())+' and '+esc(peer.name)+' · '+(peer.online?'Both online':'Partner offline')+'</p>':'<p>Share a single-use invite code to see each other’s work here.</p>')+'<h3>Today · Day '+day+'</h3>'+table(all(day))+(peer?'<h3>Discussion</h3><div class="tools"><input id="message" placeholder="Ask a question or share a tip" maxlength="500">'+btn('send','Send','Send','primary')+'</div>'+[...S.chat.filter(m=>m.room===U.room).map(m=>({...m,n:me()})),...peer.chat.map(m=>({...m,n:peer.name}))].sort((a,b)=>b.t-a.t).map(m=>'<div class="entry"><b>'+esc(m.n)+'</b> <small>'+when(m.t)+'</small><p>'+esc(m.text)+'</p></div>').join(''):'')+'<h3>Activity</h3>'+loglist()
-if(page==='stats')return title('Your progress','Insights',btn('export','Export JSON','Download'))+statSummary()+important()+'<p>'+mycount()+' questions completed in Tandem · '+due().length+' due for review</p>'+D.groups.map(([a,b,g])=>{let ids=D.days.slice(a-1,b).flatMap(d=>d[2]);return '<div class="metric"><span>'+g+'</span><progress value="'+ids.filter(done).length+'" max="'+ids.length+'"></progress><b>'+ids.filter(done).length+' / '+ids.length+'</b></div>'}).join('')+'<h2>Striver A2Z</h2><p>Enter the item count you’ve completed on the <a href="https://takeuforward.org/prep-hub/strivers-a2z-dsa-sheet" target="_blank" rel="noopener">original sheet</a>.</p>'+D.az.map(([name,n,d,tip],j)=>'<label class="metric"><span>'+name+'<small>'+tip+'</small></span><input data-az="'+j+'" type="number" value="'+(S.az[j]||0)+'" min="0" max="'+n+'"> / '+n+'</label>').join('')
+if(page==='room')return '<div class="study-page-head together-head"><div><small>PRIVATE STUDY SPACE</small><h1>Together</h1><div class="together-people">'+avatar(me())+(peer?avatar(peer.name,'second'):'')+'<span>'+(peer?esc(me())+' & '+esc(peer.name)+' · '+(peer.online?'Partner online':'Partner offline'):'Your private workspace')+'</span></div></div>'+btn('invite',peer?'Manage room':'Invite partner','Users','primary')+'</div>'+activityView(context())+teamView(context())+'<div class="study-two-col">'+recapView(context())+weaknessView({...context(),shared:true})+'</div><section class="study-section"><h2>Today · Day '+day+'</h2>'+table(all(day))+'</section>'+(peer?'<section class="study-section"><h2>Discussion</h2><div class="tools"><input id="message" placeholder="Ask a question or share a tip" maxlength="500">'+btn('send','Send','Send','primary')+'</div>'+[...S.chat.filter(m=>m.room===U.room).map(m=>({...m,n:me()})),...peer.chat.map(m=>({...m,n:peer.name}))].sort((a,b)=>b.t-a.t).map(m=>'<div class="entry"><b>'+esc(m.n)+'</b> <small>'+when(m.t)+'</small><p>'+esc(m.text)+'</p></div>').join('')+'</section>':'')+'<section class="study-section"><h2>Recent activity</h2>'+loglist()+'</section>'
+if(page==='stats')return '<div class="study-page-head"><div><small>PERSONAL PROGRESS</small><h1>Insights</h1><p>Understand what is improving and what needs more work.</p></div>'+btn('export','Export JSON','Download')+'</div>'+statSummary()+activityView({...context(),peer:null})+'<div class="study-two-col">'+weaknessView({...context(),peer:null})+recapView({...context(),peer:null})+'</div><section class="study-section"><h2>Curriculum coverage</h2><p>'+mycount()+' questions completed · '+due().length+' due for review</p>'+D.groups.map(([a,b,g])=>{let ids=D.days.slice(a-1,b).flatMap(d=>d[2]);return '<div class="metric"><span>'+g+'</span><progress value="'+ids.filter(done).length+'" max="'+ids.length+'"></progress><b>'+ids.filter(done).length+' / '+ids.length+'</b></div>'}).join('')+'</section><section class="study-section"><h2>Striver A2Z</h2><p>Enter the item count you’ve completed on the <a href="https://takeuforward.org/prep-hub/strivers-a2z-dsa-sheet" target="_blank" rel="noopener">original sheet</a>.</p>'+D.az.map(([name,n,d,tip],j)=>'<label class="metric"><span>'+name+'<small>'+tip+'</small></span><input data-az="'+j+'" type="number" value="'+(S.az[j]||0)+'" min="0" max="'+n+'"> / '+n+'</label>').join('')+'</section>'
 }
 function results(){let ids=D.bank.filter(([d,k,i,t,p])=>([i,t,p,L[i]?.[9]].join(' ').toLowerCase().includes(search.toLowerCase()))&&(!filter||filter==='All'||k===filter||filter==='With lesson'&&L[i]||filter==='Unsolved'&&!done(i))).map(x=>x[2]);return ids.length?table(ids):'<p>No problems match.</p>'}
-function render(){if(page==='desk')desk();else shell('<main class="wide">'+pageBody()+'</main>')}
+function render(){const heatScroll=$('.heat-scroll')?.scrollLeft;if(page==='desk')desk();else shell('<main class="wide">'+pageBody()+'</main>');const heat=$('.heat-scroll');if(heat)heat.scrollLeft=heatScroll??heat.scrollWidth;const nav=$('nav'),active=nav?.querySelector('.nav.on');if(nav&&active&&matchMedia('(max-width:680px)').matches)nav.scrollLeft=Math.max(0,active.offsetLeft-nav.clientWidth/2+active.offsetWidth/2)}
 
 function stop(){clearInterval(playing);playing=null}
-function goto(p){stop();page=p;document.body.classList.remove('focus');render();window.scrollTo(0,0)}
+let activeTransition=null
+function goto(p,animate=true){
+ const changed=page!==p;stop();page=p;document.body.classList.remove('focus');if(p==='today')ensurePlan()
+ const update=()=>{render();window.scrollTo(0,0)}
+ if(changed&&animate&&document.startViewTransition&&!matchMedia('(prefers-reduced-motion: reduce)').matches){activeTransition?.skipTransition();activeTransition=document.startViewTransition(update);activeTransition.finished.catch(()=>{})}else update()
+}
 function updateStep(i){step=i;if(!examples[id]){const stageEl=$('.stage');$('#lesson').innerHTML=stage();$('#steps').innerHTML=timeline();return}let target=$('.stage'),old=target.querySelector('.bracket').getBoundingClientRect(),html=document.createElement('div');html.innerHTML=stage()
 for(let selector of ['.tiles','.equation','.controls','.explain'])$(selector).replaceWith(html.querySelector(selector))
 $('#steps').innerHTML=timeline()
@@ -217,47 +286,69 @@ async function encryptedUpdate(vault=U.vault,state=S,name=U.name){
  return {version:U.version,pairTag:U.pairTag,state:encrypted,shared}
 }
 const draftKey=storageKey('pending-draft'),flightKey=storageKey('pending-flight'),conflictKey=storageKey('sync-conflict'),draftContext='tandem:pending:'+profileId
-let draftWrite=0,refreshAfterSave=false
+const ownerKey=storageKey('offline-owner'),offlineOwner=sessionStorage.getItem(ownerKey)||crypto.randomUUID()
+sessionStorage.setItem(ownerKey,offlineOwner)
+let draftWrite=0,refreshAfterSave=false,latestDraftSequence=0,persistedSequence=0,recoveredSource=null
+function updateSyncStatus(status){
+ const indicator=$('#sync-status'),offline=localMode||!navigator.onLine
+ indicator.hidden=!status.dirty&&!status.error&&!offline;indicator.dataset.error=String(!!status.error||offline)
+ indicator.textContent=status.blocked?'Sync conflict · review':offline?(status.dirty?(persistedSequence===latestDraftSequence?'Offline · saved on device':'Offline · saving draft'):'Offline · study desk ready'):status.error?'Unsynced · retry':'Saving…'
+}
 const saveQueue=createSaveQueue({
  prepare:async item=>({op:'save',...await encryptedUpdate(U.vault,item.state,item.name)}),
  send:api,
+ canSend:()=>navigator.onLine,
  onDraft(item){
+ latestDraftSequence=item.sequence
  const revision=++draftWrite,draft={sequence:item.sequence,baseVersion:U.version,pairTag:U.pairTag,name:item.name,state:item.state}
- seal(U.vault.dataKey,draft,draftContext).then(value=>{if(revision===draftWrite&&saveQueue.status().dirty)sessionStorage.setItem(draftKey,value)}).catch(()=>{})
+ seal(U.vault.dataKey,draft,draftContext).then(async value=>{
+ if(revision!==draftWrite||!saveQueue.status().dirty)return
+ try{sessionStorage.setItem(draftKey,value)}catch{}
+ await writePending(profileId,offlineOwner,{draft:value,sequence:item.sequence})
+ if(revision===draftWrite){persistedSequence=item.sequence;updateSyncStatus(saveQueue.status())}
+ }).catch(()=>{})
  },
- onFlight(item){try{sessionStorage.setItem(flightKey,JSON.stringify({sequence:item.sequence,version:item.payload.version,pairTag:item.payload.pairTag,state:item.payload.state}))}catch{}},
- onCommit(result,item){U.version=result.version;U.syncToken=null;if(item.message)toast(item.message)},
- onIdle(){draftWrite++;sessionStorage.removeItem(draftKey);sessionStorage.removeItem(flightKey);sessionStorage.removeItem(conflictKey);if(refreshAfterSave){refreshAfterSave=false;setTimeout(()=>refresh().catch(()=>{}),0)}},
+ async onFlight(item){const flight={sequence:item.sequence,version:item.payload.version,pairTag:item.payload.pairTag,state:item.payload.state};try{sessionStorage.setItem(flightKey,JSON.stringify(flight))}catch{};await writePending(profileId,offlineOwner,{flight}).catch(()=>{})},
+ async onCommit(result,item){U.version=result.version;U.syncToken=null;localMode=false;await cacheSnapshot({...U.encryptedSnapshot,version:result.version,state:item.payload.state,syncToken:null}).catch(()=>{});for(const [problem,key] of legacyClockKeys)if(item.state.clocks?.[problem]){sessionStorage.removeItem(key);legacyClockKeys.delete(problem)}if(item.state.resume)sessionStorage.removeItem(storageKey('last'));if(item.message)toast(item.message)},
+ onIdle(){draftWrite++;persistedSequence=latestDraftSequence;sessionStorage.removeItem(draftKey);sessionStorage.removeItem(flightKey);sessionStorage.removeItem(conflictKey);clearPending(profileId,offlineOwner).catch(()=>{});if(recoveredSource){clearPending(profileId,recoveredSource.owner,recoveredSource.updated).catch(()=>{});recoveredSource=null}if(refreshAfterSave){refreshAfterSave=false;setTimeout(()=>refresh().catch(()=>{}),0)}},
  onStatus(status){
- const indicator=$('#sync-status');indicator.hidden=!status.dirty&&!status.error;indicator.dataset.error=String(!!status.error)
- indicator.textContent=status.blocked?'Sync conflict · review':status.error?'Unsynced · retry':'Saving…'
- if(status.blocked&&![401,403].includes(status.error?.status))sessionStorage.setItem(conflictKey,'1')
+ updateSyncStatus(status)
+ if(status.blocked&&![401,403].includes(status.error?.status)){sessionStorage.setItem(conflictKey,'1');if(status.dirty)writePending(profileId,offlineOwner,{conflict:true}).catch(()=>{})}
  }
 })
 function queueSave(message='Saved',refreshAfter=false){refreshAfterSave||=refreshAfter;saveQueue.enqueue({name:U.name,state:structuredClone(S),message})}
 function flushSaves(){return saveQueue.flush()}
 waitBeforeLogout(flushSaves)
-window.addEventListener('online',()=>saveQueue.flush().catch(()=>{}))
-window.addEventListener('beforeunload',e=>{if(saveQueue.status().dirty){e.preventDefault();e.returnValue=''}})
+window.addEventListener('online',async()=>{updateSyncStatus(saveQueue.status());try{await saveQueue.flush();await refresh()}catch{}finally{updateSyncStatus(saveQueue.status())}})
+window.addEventListener('offline',()=>{localMode=true;updateSyncStatus(saveQueue.status());if(peer)peer={...peer,online:false};if(!modal.open)render()})
+window.addEventListener('beforeunload',e=>{if(saveQueue.status().dirty&&persistedSequence!==latestDraftSequence){e.preventDefault();e.returnValue=''}})
 async function restorePending(){
- const encrypted=sessionStorage.getItem(draftKey),storedFlight=sessionStorage.getItem(flightKey)
+ let encrypted=sessionStorage.getItem(draftKey),storedFlight=sessionStorage.getItem(flightKey),durable=null
+ try{
+ durable=await storedPending(profileId,offlineOwner)
+ if(!durable&&!encrypted&&!storedFlight){const alternatives=await pendingForProfile(profileId);durable=alternatives[0]||null;if(durable)recoveredSource={owner:durable.owner,updated:durable.updated}}
+ if(durable){encrypted??=durable.draft;storedFlight??=(durable.flight?JSON.stringify(durable.flight):null)}
+ }catch{}
  if(!encrypted&&!storedFlight)return
  try{
  const flight=storedFlight?JSON.parse(storedFlight):null
  const accepted=flight&&initial.version===flight.version+1&&initial.state===flight.state&&initial.pairTag===flight.pairTag
  let draft=encrypted?await unseal(U.vault.dataKey,encrypted,draftContext):null
  if(flight&&!accepted&&(!draft||flight.sequence>draft.sequence))draft={...await decryptPrivate(U.vault,profileId,flight.version+1,flight.state),baseVersion:flight.version,pairTag:flight.pairTag,sequence:flight.sequence}
- if(!draft||(accepted&&draft.sequence<=flight.sequence)){sessionStorage.removeItem(draftKey);sessionStorage.removeItem(flightKey);sessionStorage.removeItem(conflictKey);return}
+ const alreadySaved=draft&&draft.name===U.name&&sameStudyState(draft.state,U.state)
+ if(!draft||alreadySaved||(accepted&&draft.sequence<=flight.sequence)){sessionStorage.removeItem(draftKey);sessionStorage.removeItem(flightKey);sessionStorage.removeItem(conflictKey);if(durable)await clearPending(profileId,durable.owner,durable.updated).catch(()=>{});return}
  saveQueue.resumeSequence(Math.max(draft.sequence||0,flight?.sequence||0))
- const compatible=draft.pairTag===U.pairTag&&(draft.baseVersion===U.version||(flight&&flight.pairTag===U.pairTag&&flight.sequence<=draft.sequence&&(accepted||flight.version===U.version)))&&!sessionStorage.getItem(conflictKey)
+ const compatible=draft.pairTag===U.pairTag&&(draft.baseVersion===U.version||(flight&&flight.pairTag===U.pairTag&&flight.sequence<=draft.sequence&&(accepted||flight.version===U.version)))&&!sessionStorage.getItem(conflictKey)&&!durable?.conflict
  S={records:{},notes:{},chat:[],az:{},mocks:{},...draft.state};U.name=draft.name;day=S.day||1
  queueSave('Recovered progress saved')
  if(!compatible)saveQueue.block(Error('A different device saved changes. Export your unsynced draft before discarding it.'))
  }catch{saveQueue.block(Error('The pending draft cannot be opened with this recovery key.'))}
 }
 async function refresh(body,force=false){
-if(!body&&(saving||saveQueue.status().dirty))return
+if(!body&&(saving||saveQueue.status().dirty||!navigator.onLine))return
 let raw=await api(body,body?undefined:U.syncToken)
+if(!raw.unchanged)cacheSnapshot(raw).catch(()=>{})
+updateSyncStatus(saveQueue.status())
 if(raw.unchanged||saving||saveQueue.status().dirty||raw.version<U.version)return
 let v=await decryptSnapshot(wrap,raw,U)
 if(saving||saveQueue.status().dirty||v.version<U.version)return
@@ -269,7 +360,7 @@ U=v;peer=v.partner
 if((changed||roomChanged||old!==JSON.stringify(peer))&&!modal.open&&!document.activeElement.matches('input,textarea,select')&&!playing)render()
 }
 let checking=false
-async function poll(){if(document.hidden||checking||saving||saveQueue.status().dirty)return;checking=true;try{await refresh()}catch{}finally{checking=false}}
+async function poll(){if(document.hidden||checking||saving||saveQueue.status().dirty||!navigator.onLine)return;checking=true;try{await refresh()}catch{}finally{checking=false}}
 setInterval(poll,12000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()})
 function roomDialog(){
@@ -305,37 +396,66 @@ async function act(action){
 let [a,val]=action.split(':'),j=Number(val)
 if(a==='patterns'||a==='companies'){mode=a;return render()}
 if(a==='close')return modal.close()
+if(a==='heat')return showHeat(val)
+if(a==='recapPrevious'){recapOffset=Math.max(-52,recapOffset-1);return render()}
+if(a==='recapNext'){recapOffset=Math.min(0,recapOffset+1);return render()}
+if(a==='planTarget')return popup('Daily practice target',field('Questions per day','<input id="dailyTarget" type="number" min="1" max="10" value="'+(S.studyTarget||5)+'">')+btn('savePlanTarget','Save target','Check','primary'))
+if(a==='savePlanTarget'){const value=Number($('#dailyTarget').value);if(!Number.isInteger(value)||value<1||value>10)throw Error('Choose between 1 and 10 questions.');S.studyTarget=value;S.plan=makePlan();queueSave('Daily plan updated');modal.close();return render()}
+if(a==='replan'){S.plan=makePlan();queueSave('Practice plan refreshed');return render()}
+if(a==='resume'){restorePosition();if(modal.open)modal.close();return goto('desk')}
+if(a==='journalFilter'){journalMode=['all','open','resolved'].includes(val)?val:'all';return render()}
+if(a==='journalAdd')return editMistake(null)
+if(a==='journalEdit'){const entry=S.mistakes?.find(e=>e.id===val);if(entry)return editMistake(entry);return}
+if(a==='saveMistake')return saveMistake(val)
+if(a==='journalResolve'){const entry=S.mistakes?.find(e=>e.id===val);if(entry){entry.resolved=!entry.resolved;queueSave(entry.resolved?'Mistake resolved':'Mistake reopened');render()}return}
+if(a==='journalDelete'){if(confirm('Delete this private journal entry?')){S.mistakes=(S.mistakes||[]).filter(e=>e.id!==val);queueSave('Entry deleted');render()}return}
+if(a==='editGoal')return popup('Weekly shared goal',field('Your weekly target','<input id="weeklyGoal" type="number" min="1" max="100" value="'+(teamSettings().goal||10)+'">')+'<p class="muted">Your partner can see this target in your encrypted study space.</p>'+btn('saveGoal','Save target','Check','primary'))
+if(a==='saveGoal'){const goal=Number($('#weeklyGoal').value);if(!Number.isInteger(goal)||goal<1||goal>100)throw Error('Choose a target from 1 to 100 questions.');return updateTeam({goal})}
+if(a==='addAvailability')return popup('Share study hours',field('Day of week','<select id="availabilityDay">'+weekDays.map((name,i)=>'<option value="'+i+'">'+name+'</option>').join('')+'</select>')+field('From','<input type="time" id="availabilityStart" value="19:00">')+field('Until','<input type="time" id="availabilityEnd" value="21:00">')+'<p class="muted">Your time zone: '+esc(Intl.DateTimeFormat().resolvedOptions().timeZone)+'</p>'+btn('saveAvailability','Add hours','Check','primary'))
+if(a==='saveAvailability'){
+ const day=Number($('#availabilityDay').value),start=$('#availabilityStart').value,end=$('#availabilityEnd').value,timezone=Intl.DateTimeFormat().resolvedOptions().timeZone
+ const previous=teamSettings().availability
+ if(!start||!end||start>=end)throw Error('Choose an end time after the start time.')
+ if(previous.slots.length>=21)throw Error('You can share up to 21 time slots.')
+ const slots=previous.timezone===timezone?previous.slots:[]
+ if(previous.slots.length&&previous.timezone!==timezone&&!confirm('Replace old time-zone availability with your current time zone?'))return
+ if(slots.some(s=>s.day===day&&s.start===start&&s.end===end))throw Error('That time slot already exists.')
+ return updateTeam({availability:cleanAvailability({timezone,slots:[...slots,{day,start,end}].sort((a,b)=>a.day-b.day||a.start.localeCompare(b.start))})})
+}
+if(a==='removeSlot'){const availability=teamSettings().availability;return updateTeam({availability:{...availability,slots:availability.slots.filter((_,index)=>index!==j)}})}
 if(a==='focus')return document.body.classList.toggle('focus')
 if(a==='mock'&&j)return showMock(j)
 if(a==='begin'){S.mocks[j]={start:Date.now()};queueSave('Timer started');return showMock(j)}
 if(a==='finish'){let scores=[$('#s0').value,$('#s1').value];if(scores.some(v=>!/^[0-5]$/.test(v)))throw Error('Enter both scores from 0 to 5.');S.mocks[j]={scores,score:+scores[0]+ +scores[1]};queueSave();modal.close();return render()}
 if(routes.some(r=>r[0]===a))return goto(a)
-if(a==='search'){search='';filter='';goto('bank');return $('#find').focus()}
-if(a==='q'){if(!rows[j])return;pause();id=j;sessionStorage[storageKey('last')]=id;clock=JSON.parse(sessionStorage[storageKey('clock'+id)]||'{}');step=0;custom={};hint=clock.hint||0;tab='Practice';return goto('desk')}
+if(a==='search'){search='';filter='';goto('bank',false);return $('#find')?.focus()}
+if(a==='q'){if(!rows[j])return;pause();id=j;clock=loadClock(id);step=0;custom={};hint=clock.hint||0;tab='Practice';rememberPosition();if(modal.open)modal.close();return goto('desk')}
 if(a==='day'){day=j;S.day=j;queueSave('Day '+j+' selected');return goto('today')}
-if(a==='tab'){stop();tab=val;if(tab==='Hints')hint=Math.max(hint,1);if(tab==='Visualise')hint=Math.max(hint,2);if(tab==='C++'||tab==='Lesson')hint=3;clock.hint=hint;sessionStorage[storageKey('clock'+id)]=JSON.stringify(clock);return desk()}
-if(a==='hinglish'){hint=2;clock.hint=2;sessionStorage[storageKey('clock'+id)]=JSON.stringify(clock);return desk()}
+if(a==='tab'){stop();tab=val;if(tab==='Hints')hint=Math.max(hint,1);if(tab==='Visualise')hint=Math.max(hint,2);if(tab==='C++'||tab==='Lesson')hint=3;clock.hint=hint;storeClock();rememberPosition();return desk()}
+if(a==='hinglish'){hint=2;clock.hint=2;storeClock();rememberPosition();return desk()}
 if(a==='copycode')return copy(L[id][4])
 if(a==='note'){S.notes[id]=$('#note').value;queueSave('Private note saved');delete drafts[id];return}
-if(a==='clock'){if(clock.start)pause();else{clock.start=Date.now();sessionStorage[storageKey('clock'+id)]=JSON.stringify(clock)}$('.time').innerHTML=ic(clock.start?'Pause':'Play',16)+'<span data-clock></span>';tick();return}
+if(a==='clock'){if(clock.start)pause();else{clock.start=Date.now();storeClock()}$('.time').innerHTML=ic(clock.start?'Pause':'Play',16)+'<span data-clock></span>';tick();rememberPosition();return}
 if(a==='play'){
-if(playing){stop();return updateStep(step)}
+if(playing){stop();rememberPosition();return updateStep(step)}
 let n=model().steps.length;if(step>=n-1)step=0
-playing=setInterval(()=>{let next=step+1;if(next>=n-1)stop();updateStep(Math.min(next,n-1))},(examples[id]?2000:4500)/speed);return updateStep(step)}
+playing=setInterval(()=>{let next=step+1;if(next>=n-1)stop();updateStep(Math.min(next,n-1));if(!playing)rememberPosition()},(examples[id]?2000:4500)/speed);return updateStep(step)}
 if(a==='speed'){speed=speed===1?1.5:speed===1.5?2:speed===2?.5:1;if(playing){stop();return act('play')}return updateStep(step)}
-if(['prev','next','step','reset'].includes(a)){stop();if(a==='reset')delete custom[id];return updateStep(a==='prev'?Math.max(0,step-1):a==='next'?Math.min(step+1,model().steps.length-1):j||0)}
+if(['prev','next','step','reset'].includes(a)){stop();if(a==='reset')delete custom[id];updateStep(a==='prev'?Math.max(0,step-1):a==='next'?Math.min(step+1,model().steps.length-1):j||0);rememberPosition(false);return}
 if(a==='input'){stop();let [raw,k]=custom[id]||examples[id];return popup('Try another input',field([3,20].includes(id)?'Enter text without commas':id===205?'Two strings, separated by a comma':id===290?'Pattern, then space-separated words':'Comma-separated values','<input id="raw" value="'+esc(raw)+'">')+(param()?field(examples[id]?.[4]||'k','<input type="number" id="k" value="'+k+'">'):'')+btn('apply','Run example','Play','primary'))}
-if(a==='apply'){let input=[$('#raw').value,Number($('#k')?.value||0)];trace(id,...input);custom[id]=input;step=0;modal.close();return desk()}
+if(a==='apply'){let input=[$('#raw').value,Number($('#k')?.value||0)];trace(id,...input);custom[id]=input;step=0;rememberPosition();modal.close();return desk()}
 if(a==='log'){
-pause();stop();tick();$('.time').innerHTML=ic('Play',16)+'<span data-clock>'+fmt(elapsed())+'</span>'
-return popup('Log attempt · #'+id,field('Result','<select id="result">'+['Solo','Helped','Stuck','Old'].map(x=>'<option '+(x===(hint?'Helped':'Solo')?'selected':'')+'>'+x+'</option>').join('')+'</select>')+field('Time in minutes','<input id="minutes" type="number" min="0" max="1440" step="any" value="'+(elapsed()/60).toFixed(2)+'">')+field('Approach or mistake','<textarea id="approach" rows="3" placeholder="What did you try?"></textarea>')+field('C++ code (optional)','<textarea id="cpp" rows="4" maxlength="16000"></textarea>')+'<p class="muted">Your partner can read your approach and code after logging their own attempt. Private notes stay separate.</p>'+btn('record','Save attempt','Check','primary'))}
+pause();stop();tick();$('.time').innerHTML=ic('Play',16)+'<span data-clock>'+fmt(elapsed())+'</span>';rememberPosition()
+return popup('Log attempt · #'+id,field('Result','<select id="result">'+['Solo','Helped','Stuck','Old'].map(x=>'<option '+(x===(hint?'Helped':'Solo')?'selected':'')+'>'+x+'</option>').join('')+'</select>')+field('Time in minutes','<input id="minutes" type="number" min="0" max="1440" step="any" value="'+(elapsed()/60).toFixed(2)+'">')+field('Confidence','<select id="confidence"><option value="1">1 — Could not explain it</option><option value="2">2 — Needed substantial help</option><option value="3" selected>3 — Understand the approach</option><option value="4">4 — Could solve again</option><option value="5">5 — Can explain and adapt it</option></select>')+field('Approach to share','<textarea id="approach" rows="3" placeholder="What did you try?"></textarea>')+field('C++ code (optional)','<textarea id="cpp" rows="4" maxlength="16000"></textarea>')+'<details class="private-capture"><summary>Private mistake journal (optional)</summary>'+field('Mistake type','<select id="attemptMistakeKind">'+mistakeKinds.map(k=>'<option>'+esc(k)+'</option>').join('')+'</select>')+field('What went wrong?','<textarea id="attemptMistake" rows="3" maxlength="6000"></textarea>')+field('What to remember next time','<textarea id="attemptFix" rows="2" maxlength="6000"></textarea>')+'</details><p class="muted">Your partner can read your approach and code after logging their own attempt. Confidence and journal entries stay private.</p>'+btn('record','Save attempt','Check','primary'))}
 if(a==='record'){
 let result=$('#result').value,time=Date.now(),m=Number($('#minutes').value)
 if(!Number.isFinite(m)||m<0||m>1440)throw Error('Check your minutes.')
-let gap=result==='Stuck'?1:result==='Helped'?3:latest(id)?.gap>=21?45:latest(id)?.gap>=7?21:7
-let arr=S.records[id]??=[];arr.push({result,time,gap,due:time+gap*86400000,seconds:Math.round(m*60),hints:hint,approach:$('#approach').value,cpp:$('#cpp').value})
-queueSave('Logged · review in '+gap+' days',true)
-clock={};pause();hint=0;modal.close();return desk()}
+const confidence=Number($('#confidence').value),arr=S.records[id]??=[],schedule=nextReview(arr,result,confidence,time,hint)
+arr.push({result,time,...schedule,seconds:Math.round(m*60),hints:hint,approach:$('#approach').value,cpp:$('#cpp').value})
+const mistake=$('#attemptMistake').value.trim()
+if(mistake){S.mistakes??=[];S.mistakes.push({id:crypto.randomUUID(),problem:id,kind:$('#attemptMistakeKind').value,text:mistake,fix:$('#attemptFix').value.trim(),time,resolved:false})}
+clock={};hint=0;pause();rememberPosition(false);clearTimeout(positionTimer);queueSave('Logged · review in '+schedule.gap+' days',true)
+modal.close();return desk()}
 if(a==='compare'){if(!peer)return roomDialog()
 return popup('Compare · #'+id,'<h3>Your attempts</h3>'+history(id)+'<h3>'+esc(peer.name)+'</h3>'+(latest(id)?history(id,peer.records):'<p>Log your attempt first to reveal their approach.</p>'))}
 if(a==='invite'){roomDialog();poll();return}
@@ -368,8 +488,9 @@ if(a==='activateRecovery'){
  saving=true
  try{
  const material=pendingRecovery,vault={...U.vault,dataKey:randomKey()}
- const r=await api({op:'rotateRecovery',proof:material.proof,vault:await lockVault(material.wrap,profileId,vault),...await encryptedUpdate(vault)})
- wrap=material.wrap;rememberWrap(profileId,wrap);U.vault=vault;U.version=r.version;pendingRecovery=null;modal.close();toast('Recovery code replaced')
+ const payload={op:'rotateRecovery',proof:material.proof,vault:await lockVault(material.wrap,profileId,vault),...await encryptedUpdate(vault)}
+ const r=await api(payload)
+ wrap=material.wrap;rememberWrap(profileId,wrap);U.vault=vault;U.version=r.version;U.syncToken=null;cacheSnapshot({...U.encryptedSnapshot,vault:payload.vault,state:payload.state,version:r.version,syncToken:null}).catch(()=>{});pendingRecovery=null;modal.close();toast('Recovery code replaced')
  }finally{saving=false}
  return
 }
@@ -384,16 +505,20 @@ if(a==='restore'){
 if(a==='export'){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...S,chat:[]},null,2)],{type:'application/json'}));a.download='tandem-progress.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 if(a==='syncStatus'){
  const status=saveQueue.status()
- return popup('Sync status','<p>'+esc(status.error?.message||'Your changes are being saved securely in the background.')+'</p>'+(status.blocked?'':btn('retrySync','Retry now','RotateCcw'))+btn('exportPending','Download local draft','Download')+(status.blocked?btn('discardSync','Discard unsynced draft','X') : ''))
+ const offline=localMode||!navigator.onLine,message=status.error?.message||(offline?'Offline study is enabled. Encrypted changes stay on this device and sync when you reconnect.':'Your changes are being saved securely in the background.')
+ return popup('Sync status','<p>'+esc(message)+'</p>'+(!status.blocked&&navigator.onLine&&status.dirty?btn('retrySync','Retry now','RotateCcw'):'')+btn('exportPending','Download local draft','Download')+(status.blocked?btn('discardSync','Discard unsynced draft','X') : ''))
 }
 if(a==='exportPending'){const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:'application/json'}));link.download='tandem-unsynced-progress.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);return}
 if(a==='retrySync'){await flushSaves();modal.close();return toast('All changes saved')}
 if(a==='discardSync'){if(confirm('Discard the unsynced changes on this device?')){saveQueue.discard();location.reload()}return}
 }
 document.addEventListener('click',e=>{let b=e.target.closest('[data-a]');if(!b||b.disabled)return;b.disabled=true;act(b.dataset.a).catch(e=>{if(modal.open){modal.querySelector('.error')?.remove();modal.insertAdjacentHTML('beforeend','<p class="error">'+esc(e.message)+'</p>')}else toast(e.message)}).finally(()=>b.disabled=false)})
-document.addEventListener('input',e=>{if(e.target.id==='note')drafts[id]=e.target.value;if(e.target.id==='find'||e.target.id==='filter'){search=$('#find').value;filter=$('#filter').value;$('#results').innerHTML=results()}if(e.target.id==='step'){stop();step=Number(e.target.value);if(!examples[id]){const t=document.createElement('div');t.innerHTML=stage();for(let s of ['.walkbody','.explain'])$(s).replaceWith(t.querySelector(s));$('#steps').innerHTML=timeline();$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play');return}$('#steps').innerHTML=timeline();let tmp=document.createElement('div');tmp.innerHTML=stage();for(let s of ['.tiles','.equation','.explain'])$(s).replaceWith(tmp.querySelector(s));$('#step').style.setProperty('--pct',step*100/(Number($('#step').max)||1)+'%');$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play')}})
+document.addEventListener('input',e=>{if(e.target.id==='note')drafts[id]=e.target.value;if(e.target.id==='find'||e.target.id==='filter'){search=$('#find').value;filter=$('#filter').value;$('#results').innerHTML=results()}if(e.target.id==='step'){stop();step=Number(e.target.value);rememberPosition(false);if(!examples[id]){const t=document.createElement('div');t.innerHTML=stage();for(let s of ['.walkbody','.explain'])$(s).replaceWith(t.querySelector(s));$('#steps').innerHTML=timeline();$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play');return}$('#steps').innerHTML=timeline();let tmp=document.createElement('div');tmp.innerHTML=stage();for(let s of ['.tiles','.equation','.explain'])$(s).replaceWith(tmp.querySelector(s));$('#step').style.setProperty('--pct',step*100/(Number($('#step').max)||1)+'%');$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play')}})
 document.addEventListener('change',e=>{if(e.target.dataset.az){S.az[e.target.dataset.az]=Math.min(Number(e.target.max),Math.max(0,Math.floor(Number(e.target.value))));e.target.value=S.az[e.target.dataset.az];queueSave()}})
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('focus');if((e.ctrlKey||e.metaKey)&&e.key==='k'&&!modal.open){e.preventDefault();act('search')}})
+document.addEventListener('keydown',e=>{const cell=e.target.closest?.('[data-a^="heat:"]'),offset={ArrowLeft:-7,ArrowRight:7,ArrowUp:-1,ArrowDown:1}[e.key];if(!cell||!offset)return;e.preventDefault();const next=document.querySelector('[data-a="heat:'+shiftDay(cell.dataset.a.slice(5),offset)+'"]');if(next){cell.tabIndex=-1;next.tabIndex=0;next.focus()}})
 await restorePending()
+restorePosition()
 render()
+updateSyncStatus(saveQueue.status())
 if(U.handshake&&!U.handshake.confirmed)roomDialog()

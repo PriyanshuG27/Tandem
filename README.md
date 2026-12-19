@@ -30,6 +30,16 @@ Legacy records remain readable in the database until their owner upgrades. Old d
 
 The static sign-in page and lessons are public. New accounts require only DATABASE_URL.
 
+## Study workspace and offline use
+
+Today includes a daily practice plan that combines due reviews, weak patterns and the selected curriculum day. Set a daily target or rebuild the plan when you want fresh recommendations. Review intervals adapt to your result, confidence and previous attempts. The private mistake journal, confidence, daily plan and resume position are included in your encrypted personal state and backups.
+
+Together shows the year-long activity heatmap, individual and shared streaks, weekly recaps, weekly question targets and recurring study availability. Shared weaknesses come from the progress both partners already share. Goals and availability are scoped to the current room. Journal entries and personal confidence scores stay private.
+
+Open the study desk online once on a device to prepare offline use. The service worker caches public app assets and lessons; the browser stores encrypted profile snapshots and pending encrypted changes in IndexedDB. You can open the desk offline and unlock a cached profile using your T2 recovery code. Changes sync automatically when the connection returns and the session is valid. If another device changed the same profile while you were offline, Tandem preserves the encrypted draft and asks you to review or export it instead of overwriting it. Room setup, recovery rotation, and server sign-out require a connection.
+
+The recovery code is still required after a new offline browser session. Keep the downloaded recovery file private. Clearing browser storage removes local offline content and any unsynced drafts.
+
 ## Checks
 
 Run npm test and npm run build. Tests exercise browser Web Crypto, the PostgreSQL adapter using an in-memory SQLite stand-in, encrypted data isolation, authenticated decryption, invitation rotation, partner reveal rules, recovery, and legacy conversion. Verify create, join, private notes, recovery, and logout in separate browser profiles after deploying.

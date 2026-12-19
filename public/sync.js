@@ -1,9 +1,9 @@
-export function createSaveQueue({prepare,send,onDraft,onFlight,onCommit,onIdle,onStatus,delay=100,retryDelay=2000}){
+export function createSaveQueue({prepare,send,onDraft,onFlight,onCommit,onIdle,onStatus,canSend=()=>true,delay=100,retryDelay=2000}){
  let pending=null,flight=null,running=null,timer=null,sequence=0,error=null,blocked=false,failures=0
  const status=()=>({dirty:!!(pending||flight),saving:!!running,error,blocked})
  const notify=()=>onStatus?.(status())
  function schedule(ms=delay){
- if(timer!==null||running||blocked||!status().dirty)return
+ if(timer!==null||running||blocked||!status().dirty||!canSend())return
  timer=setTimeout(()=>{timer=null;flush().catch(()=>{})},ms)
  }
  function enqueue(value){
@@ -18,12 +18,13 @@ export function createSaveQueue({prepare,send,onDraft,onFlight,onCommit,onIdle,o
  if(running)return running
  clearTimeout(timer);timer=null
  if(!status().dirty)return Promise.resolve()
+ if(!canSend())return Promise.reject(Error('You are offline. Changes will sync when you reconnect.'))
  running=Promise.resolve().then(async()=>{
  while(flight||pending){
  if(!flight){flight=pending;pending=null}
- if(!flight.payload){flight.payload=await prepare(flight);onFlight?.(flight)}
+ if(!flight.payload){flight.payload=await prepare(flight);await onFlight?.(flight)}
  const result=await send(flight.payload)
- onCommit?.(result,flight)
+ await onCommit?.(result,flight)
  flight=null;error=null;failures=0
  }
  onIdle?.()

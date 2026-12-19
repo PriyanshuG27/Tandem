@@ -1,3 +1,4 @@
+import {cleanTeam,cleanAvailability} from './study-tools.js'
 const encoder=new TextEncoder(),decoder=new TextDecoder()
 const hex=bytes=>Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('')
 const unhex=value=>Uint8Array.from(value.match(/../g)||[],n=>parseInt(n,16))
@@ -114,7 +115,8 @@ export async function encryptShared(pair,uid,version,name,state,room){
  }
  for(const [id,mock] of Object.entries(state.mocks||{}))if(validId(id)&&Number.isInteger(mock?.score))mocks[id]={score:mock.score}
  const chat=(state.chat||[]).filter(m=>m.room===room&&typeof m.text==='string'&&Number.isFinite(m.t)).map(({text,t})=>({text,t}))
- const [summary,pairs]=await Promise.all([seal(pair.key,{name,records,mocks,chat},sharedContext(pair,uid,version,'summary')),Promise.all(jobs)])
+ const team=cleanTeam(state.team,room)
+ const [summary,pairs]=await Promise.all([seal(pair.key,{name,records,mocks,chat,team},sharedContext(pair,uid,version,'summary')),Promise.all(jobs)])
  for(const [tag,value] of pairs)reveals[tag]=value
  return {summary,reveals}
 }
@@ -136,7 +138,8 @@ export async function decryptPartner(pair,peer){
  await Promise.all(jobs)
  const mocks=Object.fromEntries(Object.entries(data.mocks||{}).filter(([id,m])=>validId(id)&&Number.isInteger(m?.score)).map(([id,m])=>[id,{score:m.score}]))
  const chat=Array.isArray(data.chat)?data.chat.filter(m=>m&&typeof m.text==='string'&&Number.isFinite(m.t)).map(({text,t})=>({text,t})):[]
- return {name:text(data.name,26)||'Partner',online:peer.online,records,mocks,chat}
+ const team={goal:Number.isInteger(data.team?.goal)&&data.team.goal>=1&&data.team.goal<=100?data.team.goal:null,availability:cleanAvailability(data.team?.availability)}
+ return {name:text(data.name,26)||'Partner',online:peer.online,records,mocks,chat,team}
 }
 export async function decryptSnapshot(wrap,snapshot,previous){
  const prior=previous?.encryptedSnapshot

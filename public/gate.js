@@ -1,7 +1,9 @@
-import {recoveryMaterial,inviteMaterial,shortInvitation,shortJoin,normaliseShort,downloadRecovery,newVault,lockVault,encryptPrivate,encryptShared,rememberWrap,rememberedWrap,forgetWrap} from './crypto.js'
+import {recoveryMaterial,inviteMaterial,shortInvitation,shortJoin,normaliseShort,downloadRecovery,newVault,lockVault,unlockVault,encryptPrivate,encryptShared,rememberWrap,rememberedWrap,forgetWrap} from './crypto.js'
+import {cacheSnapshot,offlineSnapshots,removeSnapshot} from './offline.js'
 const app=document.querySelector('#app')
 export let initialSnapshot=null
 export let initialAssets=null
+export let initialOffline=false,offlineAuthProof=null
 const preloadAssets=()=>Promise.all(['data.json','catalog.json'].map(path=>fetch(path).then(response=>response.json()))).catch(()=>null)
 let beforeLogout=async()=>{}
 export function waitBeforeLogout(callback){beforeLogout=callback}
@@ -95,22 +97,45 @@ async function upgrade(snapshot){
  }catch(error){app.querySelector('small').textContent=error.message;e.target.disabled=false}
  }
 }
+async function launch(result,offline=false){
+ initialOffline=offline;initialSnapshot=result;initialAssets??=preloadAssets()
+ await import('./app.js')
+ initialSnapshot=null;initialAssets=null
+}
+async function openOffline(){
+ let snapshots=[]
+ try{snapshots=await offlineSnapshots()}catch{}
+ if(!snapshots.length){
+ app.innerHTML='<section class="auth-card"><strong>Tandem / Offline</strong><h1>Connect once to get started</h1><p>Your encrypted study desk is available offline after you open it online on this device.</p><button class="primary" id="reloadOffline">Try again</button></section>'
+ app.querySelector('#reloadOffline').onclick=()=>location.reload();return
+ }
+ for(const snapshot of snapshots){const wrap=rememberedWrap(snapshot.profileId);if(wrap)try{await unlockVault(wrap,snapshot.profileId,snapshot.vault);return launch(snapshot,true)}catch{}}
+ app.innerHTML='<section class="auth-card"><strong>Tandem / Offline</strong><h1>Unlock offline</h1><p>Enter your personal recovery code to unlock the encrypted study data saved on this device.</p><form><label>T2 recovery code<input name="code" required type="password" autocomplete="off" spellcheck="false"></label><button class="primary">Unlock offline →</button><small role="alert"></small></form><button class="btn" id="reloadOffline">Try online</button></section>'
+ app.querySelector('#reloadOffline').onclick=()=>location.reload()
+ app.querySelector('form').onsubmit=async e=>{
+ e.preventDefault();const button=e.target.querySelector('button'),alert=e.target.querySelector('small');button.disabled=true
+ try{
+ const material=await recoveryMaterial(new FormData(e.target).get('code'))
+ for(const snapshot of snapshots)try{await unlockVault(material.wrap,snapshot.profileId,snapshot.vault);rememberWrap(snapshot.profileId,material.wrap);offlineAuthProof=material.proof;await launch(snapshot,true);return}catch{}
+ alert.textContent='That code could not unlock a locally saved profile.'
+ }catch(error){alert.textContent=error.message}finally{button.disabled=false}
+ }
+}
 async function open(){
  let result
  if(Object.keys(sessionStorage).some(key=>key.startsWith('tandem:wrap:')))initialAssets=preloadAssets()
- try{result=await call()}catch(error){if(error.status===401){login();return}throw error}
+ if(!navigator.onLine)return openOffline()
+ try{result=await call()}catch(error){if(error.status===401){login();return}if(!error.status||error.status>=500)return openOffline();throw error}
  if(result.legacy){await upgrade(result);return}
+ cacheSnapshot(result).catch(()=>{})
  if(!rememberedWrap(result.profileId)){login('recover',result);return}
- initialSnapshot=result
- initialAssets??=preloadAssets()
- await import('./app.js')
- initialSnapshot=null
- initialAssets=null
+ return launch(result)
 }
 open().catch(e=>app.textContent='Unable to load Tandem. '+e.message)
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(()=>{})
 document.addEventListener('click',async e=>{
  if(e.target.closest('#logout')&&confirm('Sign out on this device?')){
- try{await beforeLogout();await call({op:'logout'},app.dataset.profile);forgetWrap(app.dataset.profile);location.reload()}
+ try{if(!navigator.onLine)throw Error('Reconnect to sign out. Closing this tab locks your study data.');await beforeLogout();await call({op:'logout'},app.dataset.profile);await removeSnapshot(app.dataset.profile).catch(()=>{});forgetWrap(app.dataset.profile);location.reload()}
  catch(error){const message=app.querySelector('small[role=alert]');if(message)message.textContent=error.message;else alert(error.message)}
  }
 })
