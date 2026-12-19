@@ -3,20 +3,22 @@ import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {createHash,randomUUID} from 'node:crypto'
+import {createSaveQueue} from './public/sync.js'
 import {recoveryMaterial,inviteMaterial,shortInvitation,shortJoin,pairingHandshake,activePair,newVault,lockVault,unlockVault,encryptPrivate,decryptPrivate,encryptShared,decryptSnapshot,randomKey,seal,unseal} from './public/crypto.js'
 const db=new DatabaseSync(':memory:')
-const schema=readFileSync('api/study.js','utf8').split('pool.query(`')[1].split('`)')[0].replaceAll('ADD COLUMN IF NOT EXISTS','ADD COLUMN')
+const schema=readFileSync('api/study.js','utf8').split('database().query(`')[1].split('`)')[0].replaceAll('ADD COLUMN IF NOT EXISTS','ADD COLUMN')
 db.exec(schema)
 const env={DATABASE_URL:'mock',TANDEM_KEY_1:randomUUID()}
 let anonymousStatus
 await serve({method:'GET',headers:{}},{setHeader(){},status(code){anonymousStatus=code;return this},json(){}},()=>{throw Error('Anonymous requests must not initialise the database')},env)
 assert.equal(anonymousStatus,401)
-const binding=adapter({query:(s,a)=>({rows:db.prepare(s.replace(/\$\d+/g,'?')).all(...a)})})
+let queryCount=0
+const binding=adapter({query:(s,a)=>{queryCount++;return {rows:db.prepare(s.replace(/\$\d+/g,'?')).all(...a)}}})
 const digest=s=>createHash('sha256').update(s).digest('hex')
-async function request(cookie='',body,status=200,origin='https://unit.test',profile){
+async function request(cookie='',body,status=200,origin='https://unit.test',profile,syncToken){
  let result={statusCode:200,setHeader(k,v){if(k==='Set-Cookie'){this.cookie=v.split(';')[0];this.cookieFlags=v}},status(v){this.statusCode=v;return this},json(v){this.body=v}}
  const uid=profile??(cookie?db.prepare('SELECT uid FROM tandem_sessions WHERE token_hash=?').get(digest(cookie.split('=')[1]))?.uid:undefined)
- await serve({method:body?'POST':'GET',headers:{cookie,host:'unit.test',origin,'x-tandem':'1','x-tandem-profile':uid,'x-vercel-forwarded-for':'127.0.0.1'},body},result,()=>binding,env)
+ await serve({method:body?'POST':'GET',headers:{cookie,host:'unit.test',origin,'x-tandem':'1','x-tandem-profile':uid,'x-tandem-sync':syncToken,'x-vercel-forwarded-for':'127.0.0.1'},body},result,()=>binding,env)
  assert.equal(result.statusCode,status,result.body?.error)
  return result
 }
@@ -53,12 +55,18 @@ await assert.rejects(unlockVault(a.recovery.proof,a.profileId,stored.vault))
 const room=(await snapshot(a)).room
 const record={result:'Solo',time:123,seconds:60,hints:0,approach:'my secret approach',cpp:'my secret C++'}
 const privateState={records:{560:[record]},notes:{560:'private notebook text'},chat:[{room:'old',t:10,text:'old private chat'},{room,t:11,text:'room chat secret'}]}
+queryCount=0
 const firstSave=await save(a,privateState,0,room)
-await request(a.cookie,firstSave,409)
+assert.equal(queryCount,1)
+await request(a.cookie,firstSave)
+await request(a.cookie,{...firstSave,state:await encryptPrivate(a.vault,a.profileId,1,a.name,{notes:{560:'stale change'}})},409)
 await request(a.cookie,{op:'save',version:1,pairTag:invitation.pairing.tag,state:{notes:{560:'plaintext'}},shared:null},400)
 const dbText=JSON.stringify(db.prepare('SELECT * FROM tandem_learners').all())
 for(const secret of ['Private Alice','private notebook text','my secret approach','my secret C++','room chat secret','old private chat',a.recovery.code,invitation.code,a.vault.dataKey,invitation.pairing.key])assert.ok(!dbText.includes(secret))
 const aView=await snapshot(a)
+queryCount=0
+assert.equal((await request(a.cookie,null,200,'https://unit.test',a.profileId,aView.syncToken)).body.unchanged,true)
+assert.equal(queryCount,1)
 assert.equal(aView.state.notes[560],'private notebook text')
 assert.equal(aView.name,'Private Alice')
 const b=await setup('Private Bob',await inviteMaterial(invitation.code),'joinSpace')
@@ -196,3 +204,23 @@ db.prepare('UPDATE tandem_learners SET invite_expires=? WHERE uid=?').run(Date.n
 await request('',{op:'lookupInvite',code:expiring.code},409)
 assert.equal((await snapshot(expired)).hasInvite,false)
 console.log('Six-character invitations, one-time lookup, expiration, key exchange, safety verification, and encrypted partner sharing passed.')
+
+const sent=[]
+let started,release
+const firstStarted=new Promise(resolve=>{started=resolve}),firstReleased=new Promise(resolve=>{release=resolve})
+const coalesced=createSaveQueue({prepare:async item=>item.state,send:async value=>{sent.push(value);if(value===1){started();await firstReleased}return {version:value}},delay:1000})
+coalesced.enqueue({state:1})
+const flushed=coalesced.flush()
+await firstStarted
+coalesced.enqueue({state:2});coalesced.enqueue({state:3})
+release();await flushed
+assert.deepEqual(sent,[1,3])
+assert.equal(coalesced.status().dirty,false)
+let prepared=0,tries=0
+const retry=createSaveQueue({prepare:async item=>{prepared++;return item.state},send:async value=>{if(++tries===1)throw Error('network failure');return value},delay:1000,retryDelay:1000})
+retry.enqueue({state:4});await assert.rejects(retry.flush());assert.equal(retry.status().dirty,true)
+await retry.flush();assert.equal(prepared,1);assert.equal(tries,2);assert.equal(retry.status().dirty,false)
+const conflict=createSaveQueue({prepare:async item=>item.state,send:async()=>{const error=Error('conflict');error.status=409;throw error},delay:1000})
+conflict.enqueue({state:5});await assert.rejects(conflict.flush());assert.equal(conflict.status().blocked,true)
+await assert.rejects(conflict.flush());conflict.discard();assert.equal(conflict.status().dirty,false)
+console.log('Single-query saves, conditional sync, coalesced optimistic writes, retry and conflict handling passed.')

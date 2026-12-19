@@ -72,6 +72,7 @@ summary{cursor:pointer}.block summary{padding:20px 0;font-size:1.16rem;font-weig
 dialog{background:var(--bg);color:var(--fg);border:none;border-radius:16px;padding:23px 26px;width:min(94vw,480px);max-height:90dvh;box-shadow:0 24px 90px #151b2333}
 dialog::backdrop{background:#0b142651;backdrop-filter:blur(4px)}dialog label{display:block;margin:16px 0}dialog label>*{margin-top:6px}dialog .between{margin-bottom:14px}dialog hr{margin:20px 0}
 #toast{background:#192027;color:white;border-radius:9px;position:fixed;bottom:35px;left:50%;transform:translate(-50%,15px);opacity:0;padding:13px 20px;z-index:10;pointer-events:none;transition:.2s}#toast.show{opacity:1;transform:translate(-50%,0)}
+#sync-status{position:fixed;bottom:16px;right:18px;z-index:9;background:var(--bg);color:var(--muted);border:1px solid var(--line);border-radius:9px;padding:8px 12px;font-size:.83rem;box-shadow:0 2px 8px #0001}#sync-status[hidden]{display:none}#sync-status[data-error=true]{color:#a22;border-color:#ad6666;background:var(--surface)}@media(max-width:680px){#sync-status{bottom:72px;right:12px}}
 .focus nav,.focus aside{display:none}.focus .layout{display:block;margin:auto;max-width:1080px}
 #lesson,.wide,dialog[open]{animation:in .28s ease-out}
 @keyframes in{from{opacity:.35;transform:translateY(6px)}}

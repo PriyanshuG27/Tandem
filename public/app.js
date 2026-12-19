@@ -1,23 +1,29 @@
 import icons from './icons.js'
 import {trace,examples} from './trace.js'
-import {activePair,decryptSnapshot,encryptPrivate,encryptShared,inviteMaterial,shortInvitation,shortJoin,normaliseShort,downloadRecovery,lockVault,recoveryMaterial,randomKey,rememberedWrap,rememberWrap,forgetWrap} from './crypto.js'
+import {activePair,decryptSnapshot,encryptPrivate,decryptPrivate,encryptShared,inviteMaterial,shortInvitation,shortJoin,normaliseShort,downloadRecovery,lockVault,recoveryMaterial,randomKey,rememberedWrap,rememberWrap,forgetWrap,seal,unseal} from './crypto.js'
+import {initialSnapshot,initialAssets,waitBeforeLogout} from './gate.js'
+import {createSaveQueue} from './sync.js'
 const $=s=>document.querySelector(s),app=$('#app'),modal=$('#modal'),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const ic=(k,n=20)=>'<svg aria-hidden="true" viewBox="0 0 24 24" width="'+n+'" height="'+n+'" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+(icons[k]||'')+'</svg>'
 const btn=(a,t,i='',style='btn')=>'<button type="button" class="'+style+'" data-a="'+a+'">'+(i?ic(i,17):'')+t+'</button>'
 const ib=(a,i,label)=>'<button type="button" class="icon" title="'+label+'" aria-label="'+label+'" data-a="'+a+'">'+ic(i)+'</button>'
 const fmt=s=>[Math.floor(s/60),s%60].map(x=>String(x).padStart(2,'0')).join(':')
-const when=t=>new Date(t).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
+const dateFormat=new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
+const when=t=>{const value=new Date(t);return Number.isFinite(value.getTime())?dateFormat.format(value):'Invalid date'}
 const drafts={}
 let timeout
 function toast(t){$('#toast').textContent=t;$('#toast').className='show';clearTimeout(timeout);timeout=setTimeout(()=>$('#toast').className='',3400)}
 let profileId
-async function api(body){
-let r=await fetch('/api/study',body?{method:'POST',headers:{'Content-Type':'application/json','X-Tandem':'1','X-Tandem-Profile':profileId},body:JSON.stringify(body)}:{cache:'no-store',headers:profileId?{'X-Tandem-Profile':profileId}:{}})
-if(r.status===401||r.status===403){if(profileId)forgetWrap(profileId);location.reload();throw Error('Your session changed. Sign in again.')}
-if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'Cannot sync. Check the server and try again.')
+async function api(body,token){
+const headers=profileId?{'X-Tandem-Profile':profileId}:{}
+if(token)headers['X-Tandem-Sync']=token
+let r=await fetch('/api/study',body?{method:'POST',headers:{...headers,'Content-Type':'application/json','X-Tandem':'1'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)}:{cache:'no-store',headers,signal:AbortSignal.timeout(20000)})
+if(r.status===401||r.status===403){if(profileId)forgetWrap(profileId);location.reload();const error=Error('Your session changed. Sign in again.');error.status=r.status;throw error}
+if(!r.ok){const error=Error((await r.json().catch(()=>({}))).error||'Cannot sync. Check the server and try again.');error.status=r.status;throw error}
 return r.json()}
 const get=p=>fetch(p).then(r=>r.json())
-const [D,L,initial]=await Promise.all([get('data.json'),get('catalog.json'),api()])
+const [assets,initial]=await Promise.all([initialAssets||Promise.all([get('data.json'),get('catalog.json')]),initialSnapshot?Promise.resolve(initialSnapshot):api()])
+const [D,L]=assets||await Promise.all([get('data.json'),get('catalog.json')])
 profileId=initial.profileId;app.dataset.profile=profileId
 let wrap=rememberedWrap(profileId),U,pendingRecovery
 try{U=await decryptSnapshot(wrap,initial)}catch(error){forgetWrap(profileId);location.reload();throw error}
@@ -58,13 +64,19 @@ function pair(){
 return '<div class="pair"><div>'+avatar(me())+'<b>'+esc(me())+'</b></div>'+status(latest(id))+'</div>'+(peer?'<div class="pair"><div>'+avatar(peer.name,'second')+'<b>'+esc(peer.name)+'</b></div>'+status(latest(id,peer.records))+'</div>':btn('invite','Add your study partner','UserRoundPlus','addpeer'))
 }
 const param=()=>[560,974].includes(id)||!!examples[id]?.[4]&&!!examples[id][1]
+let modelCache
 function model(){
+ const input=custom[id]||examples[id]||L[id]
+ if(modelCache?.id===id&&modelCache.input===input)return modelCache.value
+ let value
  if(examples[id]){
-  let [a,k]=custom[id]||examples[id]
-  return {...trace(id,a,k),k}
- }
+  let [a,k]=input
+  value={...trace(id,a,k),k}
+ }else{
  let q=L[id]
- return {title:q[9],steps:q[8].map((text,i,arr)=>({label:i===0?'Input':i===arr.length-1?'Result':'Step '+i,text}))}
+ value={title:q[9],steps:q[8].map((text,i,arr)=>({label:i===0?'Input':i===arr.length-1?'Result':'Step '+i,text}))}
+ }
+ modelCache={id,input,value};return value
 }
 function walkthrough(){
  const {steps,title}=model(),s=steps[step],atEnd=step===steps.length-1
@@ -199,18 +211,56 @@ $('#steps').innerHTML=timeline()
 let el=$('.bracket'),now=el.getBoundingClientRect()
 if(now.width>0&&!matchMedia('(prefers-reduced-motion:reduce)').matches)el.animate([{transform:'translateX('+(old.x-now.x)+'px) scaleX('+old.width/now.width+')',transformOrigin:'left'},{transform:'none',transformOrigin:'left'}],{duration:280,easing:'ease-out'})
 }
-async function encryptedUpdate(vault=U.vault){
+async function encryptedUpdate(vault=U.vault,state=S,name=U.name){
  const version=U.version+1
- return {version:U.version,pairTag:U.pairTag,state:await encryptPrivate(vault,profileId,version,U.name,S),shared:await encryptShared(U.pairError?null:activePair(vault,U.pairTag),profileId,version,U.name,S,U.room)}
+ const [encrypted,shared]=await Promise.all([encryptPrivate(vault,profileId,version,name,state),encryptShared(U.pairError?null:activePair(vault,U.pairTag),profileId,version,name,state,U.room)])
+ return {version:U.version,pairTag:U.pairTag,state:encrypted,shared}
 }
-async function save(message='Saved'){
-if(saving)throw Error('Save in progress. Try again in a moment.');saving=true
-try{let r=await api({op:'save',...await encryptedUpdate()});U.version=r.version;if(message)toast(message);return true}finally{saving=false}}
+const draftKey=storageKey('pending-draft'),flightKey=storageKey('pending-flight'),conflictKey=storageKey('sync-conflict'),draftContext='tandem:pending:'+profileId
+let draftWrite=0,refreshAfterSave=false
+const saveQueue=createSaveQueue({
+ prepare:async item=>({op:'save',...await encryptedUpdate(U.vault,item.state,item.name)}),
+ send:api,
+ onDraft(item){
+ const revision=++draftWrite,draft={sequence:item.sequence,baseVersion:U.version,pairTag:U.pairTag,name:item.name,state:item.state}
+ seal(U.vault.dataKey,draft,draftContext).then(value=>{if(revision===draftWrite&&saveQueue.status().dirty)sessionStorage.setItem(draftKey,value)}).catch(()=>{})
+ },
+ onFlight(item){try{sessionStorage.setItem(flightKey,JSON.stringify({sequence:item.sequence,version:item.payload.version,pairTag:item.payload.pairTag,state:item.payload.state}))}catch{}},
+ onCommit(result,item){U.version=result.version;U.syncToken=null;if(item.message)toast(item.message)},
+ onIdle(){draftWrite++;sessionStorage.removeItem(draftKey);sessionStorage.removeItem(flightKey);sessionStorage.removeItem(conflictKey);if(refreshAfterSave){refreshAfterSave=false;setTimeout(()=>refresh().catch(()=>{}),0)}},
+ onStatus(status){
+ const indicator=$('#sync-status');indicator.hidden=!status.dirty&&!status.error;indicator.dataset.error=String(!!status.error)
+ indicator.textContent=status.blocked?'Sync conflict · review':status.error?'Unsynced · retry':'Saving…'
+ if(status.blocked&&![401,403].includes(status.error?.status))sessionStorage.setItem(conflictKey,'1')
+ }
+})
+function queueSave(message='Saved',refreshAfter=false){refreshAfterSave||=refreshAfter;saveQueue.enqueue({name:U.name,state:structuredClone(S),message})}
+function flushSaves(){return saveQueue.flush()}
+waitBeforeLogout(flushSaves)
+window.addEventListener('online',()=>saveQueue.flush().catch(()=>{}))
+window.addEventListener('beforeunload',e=>{if(saveQueue.status().dirty){e.preventDefault();e.returnValue=''}})
+async function restorePending(){
+ const encrypted=sessionStorage.getItem(draftKey),storedFlight=sessionStorage.getItem(flightKey)
+ if(!encrypted&&!storedFlight)return
+ try{
+ const flight=storedFlight?JSON.parse(storedFlight):null
+ const accepted=flight&&initial.version===flight.version+1&&initial.state===flight.state&&initial.pairTag===flight.pairTag
+ let draft=encrypted?await unseal(U.vault.dataKey,encrypted,draftContext):null
+ if(flight&&!accepted&&(!draft||flight.sequence>draft.sequence))draft={...await decryptPrivate(U.vault,profileId,flight.version+1,flight.state),baseVersion:flight.version,pairTag:flight.pairTag,sequence:flight.sequence}
+ if(!draft||(accepted&&draft.sequence<=flight.sequence)){sessionStorage.removeItem(draftKey);sessionStorage.removeItem(flightKey);sessionStorage.removeItem(conflictKey);return}
+ saveQueue.resumeSequence(Math.max(draft.sequence||0,flight?.sequence||0))
+ const compatible=draft.pairTag===U.pairTag&&(draft.baseVersion===U.version||(flight&&flight.pairTag===U.pairTag&&flight.sequence<=draft.sequence&&(accepted||flight.version===U.version)))&&!sessionStorage.getItem(conflictKey)
+ S={records:{},notes:{},chat:[],az:{},mocks:{},...draft.state};U.name=draft.name;day=S.day||1
+ queueSave('Recovered progress saved')
+ if(!compatible)saveQueue.block(Error('A different device saved changes. Export your unsynced draft before discarding it.'))
+ }catch{saveQueue.block(Error('The pending draft cannot be opened with this recovery key.'))}
+}
 async function refresh(body,force=false){
-let raw=await api(body)
-if(saving||raw.version<U.version)return
-let v=await decryptSnapshot(wrap,raw)
-if(saving||v.version<U.version)return
+if(!body&&(saving||saveQueue.status().dirty))return
+let raw=await api(body,body?undefined:U.syncToken)
+if(raw.unchanged||saving||saveQueue.status().dirty||raw.version<U.version)return
+let v=await decryptSnapshot(wrap,raw,U)
+if(saving||saveQueue.status().dirty||v.version<U.version)return
 let old=JSON.stringify(peer),changed=v.version>U.version
 const roomChanged=v.peerPublic!==U.peerPublic||v.pairTag!==U.pairTag||v.handshake?.confirmed!==U.handshake?.confirmed||v.hasInvite!==U.hasInvite||v.pairError!==U.pairError
 if((changed||old!==JSON.stringify(v.partner))&&!body&&!force&&(modal.open||document.activeElement?.matches('input,textarea,select')||playing))return
@@ -218,7 +268,10 @@ if(changed){S={records:{},notes:{},chat:[],az:{},mocks:{},...v.state};day=S.day|
 U=v;peer=v.partner
 if((changed||roomChanged||old!==JSON.stringify(peer))&&!modal.open&&!document.activeElement.matches('input,textarea,select')&&!playing)render()
 }
-setInterval(()=>{if(!document.hidden&&!saving)refresh().catch(()=>{})},12000)
+let checking=false
+async function poll(){if(document.hidden||checking||saving||saveQueue.status().dirty)return;checking=true;try{await refresh()}catch{}finally{checking=false}}
+setInterval(poll,12000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()})
 function roomDialog(){
  const leave=btn('leave','Leave room','Users')
  if(U.pairError)return popup('Verify your partner','<p>'+esc(U.pairError)+'</p>'+leave)
@@ -254,16 +307,16 @@ if(a==='patterns'||a==='companies'){mode=a;return render()}
 if(a==='close')return modal.close()
 if(a==='focus')return document.body.classList.toggle('focus')
 if(a==='mock'&&j)return showMock(j)
-if(a==='begin'){S.mocks[j]={start:Date.now()};await save('Timer started');return showMock(j)}
-if(a==='finish'){let scores=[$('#s0').value,$('#s1').value];if(scores.some(v=>!/^[0-5]$/.test(v)))throw Error('Enter both scores from 0 to 5.');S.mocks[j]={scores,score:+scores[0]+ +scores[1]};await save();modal.close();return render()}
+if(a==='begin'){S.mocks[j]={start:Date.now()};queueSave('Timer started');return showMock(j)}
+if(a==='finish'){let scores=[$('#s0').value,$('#s1').value];if(scores.some(v=>!/^[0-5]$/.test(v)))throw Error('Enter both scores from 0 to 5.');S.mocks[j]={scores,score:+scores[0]+ +scores[1]};queueSave();modal.close();return render()}
 if(routes.some(r=>r[0]===a))return goto(a)
 if(a==='search'){search='';filter='';goto('bank');return $('#find').focus()}
 if(a==='q'){if(!rows[j])return;pause();id=j;sessionStorage[storageKey('last')]=id;clock=JSON.parse(sessionStorage[storageKey('clock'+id)]||'{}');step=0;custom={};hint=clock.hint||0;tab='Practice';return goto('desk')}
-if(a==='day'){day=j;S.day=j;await save('Day '+j+' selected');return goto('today')}
+if(a==='day'){day=j;S.day=j;queueSave('Day '+j+' selected');return goto('today')}
 if(a==='tab'){stop();tab=val;if(tab==='Hints')hint=Math.max(hint,1);if(tab==='Visualise')hint=Math.max(hint,2);if(tab==='C++'||tab==='Lesson')hint=3;clock.hint=hint;sessionStorage[storageKey('clock'+id)]=JSON.stringify(clock);return desk()}
 if(a==='hinglish'){hint=2;clock.hint=2;sessionStorage[storageKey('clock'+id)]=JSON.stringify(clock);return desk()}
 if(a==='copycode')return copy(L[id][4])
-if(a==='note'){S.notes[id]=$('#note').value;await save('Private note saved');delete drafts[id];return}
+if(a==='note'){S.notes[id]=$('#note').value;queueSave('Private note saved');delete drafts[id];return}
 if(a==='clock'){if(clock.start)pause();else{clock.start=Date.now();sessionStorage[storageKey('clock'+id)]=JSON.stringify(clock)}$('.time').innerHTML=ic(clock.start?'Pause':'Play',16)+'<span data-clock></span>';tick();return}
 if(a==='play'){
 if(playing){stop();return updateStep(step)}
@@ -281,14 +334,15 @@ let result=$('#result').value,time=Date.now(),m=Number($('#minutes').value)
 if(!Number.isFinite(m)||m<0||m>1440)throw Error('Check your minutes.')
 let gap=result==='Stuck'?1:result==='Helped'?3:latest(id)?.gap>=21?45:latest(id)?.gap>=7?21:7
 let arr=S.records[id]??=[];arr.push({result,time,gap,due:time+gap*86400000,seconds:Math.round(m*60),hints:hint,approach:$('#approach').value,cpp:$('#cpp').value})
-try{await save('Logged · review in '+gap+' days')}catch(e){arr.pop();throw e}
-clock={};pause();hint=0;modal.close();await refresh();return desk()}
+queueSave('Logged · review in '+gap+' days',true)
+clock={};pause();hint=0;modal.close();return desk()}
 if(a==='compare'){if(!peer)return roomDialog()
 return popup('Compare · #'+id,'<h3>Your attempts</h3>'+history(id)+'<h3>'+esc(peer.name)+'</h3>'+(latest(id)?history(id,peer.records):'<p>Log your attempt first to reveal their approach.</p>'))}
-if(a==='invite'){await refresh(undefined,true);return roomDialog()}
+if(a==='invite'){roomDialog();poll();return}
 if(a==='copy')return copy(inviteCode())
 if(a==='checkPair'){await refresh(undefined,true);return roomDialog()}
 if(a==='confirmPair'){
+ await flushSaves()
  const handshake=U.handshake
  const entered=$('#partnerSafety').value.replace(/[^a-fA-F0-9]/g,'').toUpperCase()
  if(!handshake||entered!==handshake.safety.replaceAll('-',''))throw Error('Safety codes do not match. Check with your partner before continuing.')
@@ -297,18 +351,19 @@ if(a==='confirmPair'){
  render();return roomDialog()
 }
 if(a==='new'||a==='join'||a==='rename'){
-let name=$('#name').value.trim();if(!name)throw Error('Enter your name first.')
+let name=$('#name').value.trim(),code=$('#code')?.value;if(!name)throw Error('Enter your name first.')
 if(a==='rename'){let b=Number($('#baseCount').value);if(!Number.isInteger(b)||b<0||b>10000)throw Error('Use a whole number from 0 to 10,000.');S.baseline=b}
-U.name=name;await save('');if(a!=='rename')await pairRoom(a,$('#code')?.value)
-if(a==='new'||a==='join'){render();return roomDialog()}else modal.close();return render()}
-if(a==='leave'){if(!confirm('Disconnect both study partners?'))return;await refresh({op:'leave',version:U.version,pairTag:U.pairTag});modal.close();return render()}
-if(a==='send'){let text=$('#message').value.trim();if(!text)return;S.chat.push({t:Date.now(),text,room:U.room});try{await save('Sent')}catch(e){S.chat.pop();throw e}return render()}
+if(a==='rename'||U.name!==name){U.name=name;queueSave(a==='rename'?'Profile saved':'')}
+if(a==='new'||a==='join'){await flushSaves();await pairRoom(a,code);render();return roomDialog()}modal.close();return render()}
+if(a==='leave'){if(!confirm('Disconnect both study partners?'))return;await flushSaves();await refresh({op:'leave',version:U.version,pairTag:U.pairTag});modal.close();return render()}
+if(a==='send'){let text=$('#message').value.trim();if(!text)return;S.chat.push({t:Date.now(),text,room:U.room});queueSave('Sent');return render()}
 if(a==='settings')return profile()
 if(a==='rotateRecovery'){pendingRecovery=await recoveryMaterial();return popup('Save your new recovery code','<p>Save this code privately before activating it. Activation replaces your current recovery code and signs out other devices.</p><textarea id="newRecovery" readonly rows="3">'+esc(pendingRecovery.code)+'</textarea><div class="recovery-actions">'+btn('copyRecovery','Copy code','Copy')+btn('downloadRecovery','Download .txt','Download')+'</div><p><label><input type="checkbox" id="savedRecovery"> I have saved the new code.</label></p>'+btn('activateRecovery','Activate recovery code','LockKeyhole','primary'))}
 if(a==='copyRecovery')return copy($('#newRecovery').value)
 if(a==='downloadRecovery'&&pendingRecovery)return downloadRecovery(pendingRecovery.code)
 if(a==='activateRecovery'){
  if(!pendingRecovery||!$('#savedRecovery').checked)throw Error('Save your new recovery code first.')
+ await flushSaves()
  if(saving)throw Error('Save in progress. Try again.')
  saving=true
  try{
@@ -323,15 +378,22 @@ if(a==='restore'){
  if(!file||file.size>1300000)throw Error('Choose a JSON backup smaller than 1.3 MB.')
  const incoming=sanitise(JSON.parse(await file.text()))
  if(!confirm('Replace your progress with this backup of '+Object.keys(incoming.records).length+' questions? Your room connection is preserved.'))return
- const old=S;S=incoming
- try{await save('Progress restored')}catch(e){S=old;throw e}
+ S=incoming;queueSave('Progress restored')
  day=S.day;modal.close();return goto('today')
 }
 if(a==='export'){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...S,chat:[]},null,2)],{type:'application/json'}));a.download='tandem-progress.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+if(a==='syncStatus'){
+ const status=saveQueue.status()
+ return popup('Sync status','<p>'+esc(status.error?.message||'Your changes are being saved securely in the background.')+'</p>'+(status.blocked?'':btn('retrySync','Retry now','RotateCcw'))+btn('exportPending','Download local draft','Download')+(status.blocked?btn('discardSync','Discard unsynced draft','X') : ''))
+}
+if(a==='exportPending'){const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:'application/json'}));link.download='tandem-unsynced-progress.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);return}
+if(a==='retrySync'){await flushSaves();modal.close();return toast('All changes saved')}
+if(a==='discardSync'){if(confirm('Discard the unsynced changes on this device?')){saveQueue.discard();location.reload()}return}
 }
 document.addEventListener('click',e=>{let b=e.target.closest('[data-a]');if(!b||b.disabled)return;b.disabled=true;act(b.dataset.a).catch(e=>{if(modal.open){modal.querySelector('.error')?.remove();modal.insertAdjacentHTML('beforeend','<p class="error">'+esc(e.message)+'</p>')}else toast(e.message)}).finally(()=>b.disabled=false)})
 document.addEventListener('input',e=>{if(e.target.id==='note')drafts[id]=e.target.value;if(e.target.id==='find'||e.target.id==='filter'){search=$('#find').value;filter=$('#filter').value;$('#results').innerHTML=results()}if(e.target.id==='step'){stop();step=Number(e.target.value);if(!examples[id]){const t=document.createElement('div');t.innerHTML=stage();for(let s of ['.walkbody','.explain'])$(s).replaceWith(t.querySelector(s));$('#steps').innerHTML=timeline();$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play');return}$('#steps').innerHTML=timeline();let tmp=document.createElement('div');tmp.innerHTML=stage();for(let s of ['.tiles','.equation','.explain'])$(s).replaceWith(tmp.querySelector(s));$('#step').style.setProperty('--pct',step*100/(Number($('#step').max)||1)+'%');$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play')}})
-document.addEventListener('change',e=>{if(e.target.dataset.az){S.az[e.target.dataset.az]=Math.min(Number(e.target.max),Math.max(0,Math.floor(Number(e.target.value))));e.target.value=S.az[e.target.dataset.az];save().catch(e=>toast(e.message))}})
+document.addEventListener('change',e=>{if(e.target.dataset.az){S.az[e.target.dataset.az]=Math.min(Number(e.target.max),Math.max(0,Math.floor(Number(e.target.value))));e.target.value=S.az[e.target.dataset.az];queueSave()}})
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('focus');if((e.ctrlKey||e.metaKey)&&e.key==='k'&&!modal.open){e.preventDefault();act('search')}})
+await restorePending()
 render()
 if(U.handshake&&!U.handshake.confirmed)roomDialog()

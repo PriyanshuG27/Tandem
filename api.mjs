@@ -15,6 +15,19 @@ export function validShared(value){
 export const validAccount=body=>validProof(body.proof)&&envelope(body.vault,4000)&&envelope(body.state)
 const storedShared=value=>value?JSON.parse(value):null
 
+export function snapshotData(row,peer,now){
+ const uid=row.uid
+ if(!row.vault)return {legacy:true,profileId:uid,name:row.name,state:JSON.parse(row.state),version:row.version,room:row.room}
+ let partner=null
+ if(peer?.vault&&row.pair_tag&&row.pair_tag===peer.pair_tag&&peer.shared){
+ const ownShared=storedShared(row.shared),peerShared=storedShared(peer.shared)
+ const reveals=Object.fromEntries(Object.entries(peerShared.reveals).filter(([tag])=>Object.hasOwn(ownShared?.reveals||{},tag)))
+ partner={profileId:peer.uid,version:peer.version,online:now-peer.seen<45000,shared:{summary:peerShared.summary,reveals}}
+ }
+ const result={profileId:uid,room:row.room,version:row.version,state:row.state,vault:row.vault,pairTag:row.pair_tag||null,hasInvite:!!row.invite&&(!row.invite_expires||Number(row.invite_expires)>now),peerPublic:peer?.pair_tag===row.pair_tag?peer?.pair_public||null:null,partner}
+ return {...result,syncToken:hash(JSON.stringify(result))}
+}
+
 export async function api(req,db,uid){
  if(!uid)return send({error:'Please sign in to use Tandem.'},401)
  const url=new URL(req.url),now=Date.now()
@@ -101,13 +114,5 @@ export async function api(req,db,uid){
  }
  row=await own()
  }else if(now-row.seen>18000)await sql('UPDATE learners SET seen=? WHERE uid=?',now,uid).run()
- if(!row.vault)return send({legacy:true,profileId:uid,name:row.name,state:JSON.parse(row.state),version:row.version,room:row.room})
- let partner=null
- const peer=await other(row)
- if(peer?.vault&&row.pair_tag&&row.pair_tag===peer.pair_tag&&peer.shared){
- const ownShared=storedShared(row.shared),peerShared=storedShared(peer.shared)
- const reveals=Object.fromEntries(Object.entries(peerShared.reveals).filter(([tag])=>Object.hasOwn(ownShared?.reveals||{},tag)))
- partner={profileId:peer.uid,version:peer.version,online:now-peer.seen<45000,shared:{summary:peerShared.summary,reveals}}
- }
- return send({profileId:uid,room:row.room,version:row.version,state:row.state,vault:row.vault,pairTag:row.pair_tag||null,hasInvite:!!row.invite&&(!row.invite_expires||Number(row.invite_expires)>now),peerPublic:peer?.pair_tag===row.pair_tag?peer?.pair_public||null:null,partner})
+ return send(snapshotData(row,await other(row),now))
 }

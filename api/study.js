@@ -1,9 +1,11 @@
 import pg from 'pg'
-import {serve,adapter,anonymousGet} from '../backend.mjs'
+import {serve,adapter,anonymousGet,directRequest} from '../backend.mjs'
 let pool,ready
+function database(){
+ return pool??=new pg.Pool({connectionString:process.env.DATABASE_URL,max:2,connectionTimeoutMillis:10000,idleTimeoutMillis:60000,keepAlive:true,allowExitOnIdle:true})
+}
 async function initialise(){
- pool??=new pg.Pool({connectionString:process.env.DATABASE_URL,max:2,connectionTimeoutMillis:10000})
- ready??=pool.query(`
+ ready??=database().query(`
 CREATE TABLE IF NOT EXISTS tandem_learners (
   uid TEXT PRIMARY KEY, name TEXT NOT NULL, room TEXT NOT NULL, seat INTEGER NOT NULL,
   invite TEXT UNIQUE, state TEXT NOT NULL, version INTEGER DEFAULT 0 NOT NULL, seen BIGINT NOT NULL,
@@ -32,21 +34,23 @@ CREATE INDEX IF NOT EXISTS tandem_auth_limit_expiry ON tandem_auth_limits(expire
 export default async function handler(req,res){
  if(!process.env.DATABASE_URL||anonymousGet(req))return serve(req,res,()=>null)
  try{
- await initialise()
- // Serialize room changes, recovery rotation, and session issuance across instances.
+ // A normal read and a conditional save are atomic without an explicit transaction.
+ // Initialise tables only when the database reports a missing table or column.
+ const direct=directRequest(req)
  for(let attempt=0;attempt<3;attempt++){
- const client=await pool.connect()
+ let client=direct?null:await database().connect()
  try{
- await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE')
+ if(client)await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE')
  const response={headers:{},code:200,setHeader(k,v){this.headers[k]=v},status(v){this.code=v;return this},json(v){this.body=v}}
- await serve(req,response,()=>adapter(client))
- await client.query('COMMIT')
+ await serve(req,response,()=>adapter(client||database()))
+ if(client)await client.query('COMMIT')
  for(const [key,value] of Object.entries(response.headers))res.setHeader(key,value)
  return res.status(response.code).json(response.body)
  }catch(e){
- await client.query('ROLLBACK').catch(()=>{})
+ if(client)await client.query('ROLLBACK').catch(()=>{})
+ if(attempt<2&&['42P01','42703'].includes(e.code)){client?.release();client=null;await initialise();continue}
  if(!['40001','40P01'].includes(e.code)||attempt===2)throw e
- }finally{client.release()}
+ }finally{client?.release()}
  }
  }catch(e){
  console.error('Tandem request failed',e.code||e.name)

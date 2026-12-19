@@ -1,5 +1,5 @@
 import {randomBytes,timingSafeEqual} from 'node:crypto'
-import {api,hash,validProof,validUid,validAccount,validShared,validShort,shortHash,validPublic,inviteLifetime} from './api.mjs'
+import {api,hash,validProof,validUid,validAccount,validShared,validShort,shortHash,validPublic,inviteLifetime,envelope,snapshotData} from './api.mjs'
 
 const credential=()=>randomBytes(32).toString('hex')
 const lifetime=30*24*60*60*1000
@@ -7,6 +7,7 @@ const same=(a,b)=>timingSafeEqual(Buffer.from(hash(a),'hex'),Buffer.from(hash(b)
 const authOps=['create','joinSpace','createShort','joinShortSpace','lookupInvite','recover','recoverLegacy']
 const sessionTicket=req=>req.headers.cookie?.match(/(?:^|;\s*)__Host-tandem=([^;]+)/)?.[1]||''
 export const anonymousGet=req=>req.method==='GET'&&!validProof(sessionTicket(req))
+export const directRequest=req=>req.method==='GET'||(req.method==='POST'&&req.body?.op==='save')
 export function adapter(pool){
  return {prepare(query){
  let n=0
@@ -32,8 +33,31 @@ export async function serve(req,res,connect,env=process.env){
  const db=await connect()
  const sql=(query,...args)=>db.prepare(query).bind(...args)
  const now=Date.now()
- const session=validProof(ticket)?await sql('SELECT uid FROM tandem_sessions WHERE token_hash=? AND expires>?',hash(ticket),now).first():null
  const expected=req.headers['x-tandem-profile']
+ if(!post){
+ const row=await sql('SELECT l.*,p.uid AS peer_uid,p.version AS peer_version,p.seen AS peer_seen,p.pair_tag AS peer_tag,p.pair_public AS peer_public,p.shared AS peer_shared,CASE WHEN p.vault IS NULL THEN 0 ELSE 1 END AS peer_vault FROM tandem_sessions s JOIN learners l ON l.uid=s.uid LEFT JOIN learners p ON p.room=l.room AND p.uid!=l.uid WHERE s.token_hash=? AND s.expires>?',hash(ticket),now).first()
+ if(!row)return fail(401,'Sign in again to sync.')
+ if(expected&&expected!==row.uid)return fail(403,'Your signed-in profile changed. Reload and try again.')
+ if(now-Number(row.seen)>18000)await sql('UPDATE learners SET seen=? WHERE uid=? AND seen<?',now,row.uid,now-18000).run()
+ const peer=row.peer_uid?{uid:row.peer_uid,version:row.peer_version,seen:row.peer_seen,pair_tag:row.peer_tag,pair_public:row.peer_public,shared:row.peer_shared,vault:row.peer_vault}:null
+ const snapshot=snapshotData(row,peer,now)
+ if(snapshot.syncToken&&req.headers['x-tandem-sync']===snapshot.syncToken)return res.json({unchanged:true,syncToken:snapshot.syncToken})
+ return res.json(snapshot)
+ }
+ if(body.op==='save'&&validProof(ticket)&&expected){
+ const validTag=body.pairTag===null||validProof(body.pairTag)
+ const sharedValid=body.shared===null||validShared(body.shared)
+ if(!Number.isInteger(body.version)||body.version<0||!validTag||!envelope(body.state)||!sharedValid||(body.pairTag===null&&body.shared!==null))return fail(400,'Invalid encrypted study data.')
+ const saved=await sql("UPDATE learners SET state=?,shared=?,version=version+1,seen=? WHERE uid=? AND version=? AND COALESCE(pair_tag,'')=? AND vault IS NOT NULL AND (?=1 OR pair_public IS NOT NULL OR pair_tag IS NULL) AND EXISTS(SELECT 1 FROM tandem_sessions s WHERE s.uid=learners.uid AND s.token_hash=? AND s.expires>?) RETURNING version",body.state,body.shared?JSON.stringify(body.shared):null,now,expected,body.version,body.pairTag||'',body.shared===null?0:1,hash(ticket),now).first()
+ if(saved)return res.json(saved)
+ const session=await sql('SELECT uid FROM tandem_sessions WHERE token_hash=? AND expires>?',hash(ticket),now).first()
+ if(!session)return fail(401,'Sign in again to sync.')
+ if(expected!==session.uid)return fail(403,'Your signed-in profile changed. Reload and try again.')
+ const current=await sql('SELECT version,state,shared,pair_tag FROM learners WHERE uid=?',expected).first()
+ if(current?.version===body.version+1&&current.state===body.state&&(current.pair_tag||null)===body.pairTag&&current.shared===(body.shared?JSON.stringify(body.shared):null))return res.json({version:current.version})
+ return fail(409,'Your progress or space changed. Reload before saving.')
+ }
+ const session=validProof(ticket)?await sql('SELECT uid FROM tandem_sessions WHERE token_hash=? AND expires>?',hash(ticket),now).first():null
  if(session&&((expected&&expected!==session.uid)||(post&&!authOps.includes(body.op)&&expected!==session.uid)))return fail(403,'Your signed-in profile changed. Reload and try again.')
  if(body?.op==='logout'){
  if(session)await sql('DELETE FROM tandem_sessions WHERE token_hash=?',hash(ticket)).run()

@@ -1,9 +1,14 @@
 import {recoveryMaterial,inviteMaterial,shortInvitation,shortJoin,normaliseShort,downloadRecovery,newVault,lockVault,encryptPrivate,encryptShared,rememberWrap,rememberedWrap,forgetWrap} from './crypto.js'
 const app=document.querySelector('#app')
+export let initialSnapshot=null
+export let initialAssets=null
+const preloadAssets=()=>Promise.all(['data.json','catalog.json'].map(path=>fetch(path).then(response=>response.json()))).catch(()=>null)
+let beforeLogout=async()=>{}
+export function waitBeforeLogout(callback){beforeLogout=callback}
 async function call(body,profile){
  const headers={'Content-Type':'application/json','X-Tandem':'1'}
  if(profile)headers['X-Tandem-Profile']=profile
- const response=await fetch('/api/study',body?{method:'POST',headers,body:JSON.stringify(body),cache:'no-store'}:{cache:'no-store'})
+ const response=await fetch('/api/study',body?{method:'POST',headers,body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(20000)}:{cache:'no-store',signal:AbortSignal.timeout(20000)})
  const result=await response.json()
  if(!response.ok){const error=Error(result.error||'Unable to connect.');error.status=response.status;throw error}
  return result
@@ -92,15 +97,20 @@ async function upgrade(snapshot){
 }
 async function open(){
  let result
+ if(Object.keys(sessionStorage).some(key=>key.startsWith('tandem:wrap:')))initialAssets=preloadAssets()
  try{result=await call()}catch(error){if(error.status===401){login();return}throw error}
  if(result.legacy){await upgrade(result);return}
  if(!rememberedWrap(result.profileId)){login('recover',result);return}
+ initialSnapshot=result
+ initialAssets??=preloadAssets()
  await import('./app.js')
+ initialSnapshot=null
+ initialAssets=null
 }
 open().catch(e=>app.textContent='Unable to load Tandem. '+e.message)
 document.addEventListener('click',async e=>{
  if(e.target.closest('#logout')&&confirm('Sign out on this device?')){
- try{await call({op:'logout'},app.dataset.profile);forgetWrap(app.dataset.profile);location.reload()}
- catch(error){app.querySelector('small')&&(app.querySelector('small').textContent=error.message)}
+ try{await beforeLogout();await call({op:'logout'},app.dataset.profile);forgetWrap(app.dataset.profile);location.reload()}
+ catch(error){const message=app.querySelector('small[role=alert]');if(message)message.textContent=error.message;else alert(error.message)}
  }
 })
