@@ -4,7 +4,7 @@ import {activePair,decryptSnapshot,encryptPrivate,decryptPrivate,encryptShared,i
 import {initialSnapshot,initialAssets,initialOffline,offlineAuthProof,waitBeforeLogout} from './gate.js'
 import {createSaveQueue} from './sync.js'
 import {cacheSnapshot,writePending,clearPending,storedPending,pendingForProfile,sameStudyState} from './offline.js'
-import {topicFor,adaptivePlan,nextReview,localDay,shiftDay,attempts,cleanTeam,cleanAvailability,mistakeKinds,weekDays} from './study-tools.js'
+import {topicFor,adaptivePlan,nextReview,localDay,shiftDay,attempts,cleanTeam,cleanAvailability,mistakeKinds,weekDays,hasSolved,coldCandidates,mixedPractice,cleanPractice,quickOutcome} from './study-tools.js'
 import {activityView,recapView,weaknessView,teamView,adaptiveView,reviewView,journalView} from './study-ui.js'
 const $=s=>document.querySelector(s),app=$('#app'),modal=$('#modal'),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const ic=(k,n=20)=>'<svg aria-hidden="true" viewBox="0 0 24 24" width="'+n+'" height="'+n+'" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+(icons[k]||'')+'</svg>'
@@ -46,7 +46,8 @@ if(!rows[id])id=560
 if(!L[id]||id!==560){tab='Practice';step=0}
 S.records??={};S.notes??={};S.mocks??={};S.chat??=[];S.az??={}
 const legacyClockKeys=new Map()
-let journalMode='all',recapOffset=0,positionTimer=null
+let journalMode='all',recapOffset=0,positionTimer=null,practiceOpen=false
+const currentPractice=()=>practiceOpen&&S.practice?.active?S.practice:null
 const me=()=>U.name==='Learner'?'You':U.name,latest=(i,r=S.records)=>r?.[i]?.at(-1),done=i=>!!latest(i)&&latest(i).result!=='Stuck'
 const inviteCode=()=>U.hasInvite?U.vault.pairing?.code||null:null
 const partnerLabel=()=>U.handshake||U.pairError?'Verify partner':'Invite partner'
@@ -63,7 +64,8 @@ function loadClock(problem){
  return {}
 }
 let clock=loadClock(id)
-const elapsed=()=>Math.floor(((clock.ms||0)+(clock.start?Date.now()-clock.start:0))/1000)
+const clockSeconds=value=>Math.max(0,Math.floor(((value.ms||0)+(value.start?Date.now()-value.start:0))/1000))
+const elapsed=()=>clockSeconds(currentPractice()?.clock||clock)
 function tick(){document.querySelectorAll('[data-clock]').forEach(el=>el.textContent=fmt(elapsed()))}
 function storeClock(){S.clocks??={};S.clocks[id]={...clock}}
 function pause(){if(clock.start){clock.ms=(clock.ms||0)+Date.now()-clock.start;delete clock.start}storeClock()}
@@ -76,7 +78,8 @@ const focused=document.body.classList.contains('focus')
 document.body.className=dark?'dark':''
 if(focused)document.body.classList.add('focus')
 let nav=routes.map(([k,i,t])=>'<button class="nav '+(k===page?'on':'')+'" title="'+t+'" aria-label="'+t+'" data-a="'+k+'">'+ic(i,21)+'<span>'+t+'</span></button>').join('')
-app.innerHTML='<header>'+brand+'<div class="crumb">'+btn('today','Day '+String(day).padStart(2,0),'','text')+'<em>/</em><span>'+esc(D.days[day-1][1])+'</span>'+(page==='desk'?'<em>/</em><b>#'+id+'</b>':'')+'</div><div class="headerEnd">'+(peer?btn('room',avatar(me())+avatar(peer.name,'second')+'<span>'+(peer.online?'2 online':'Together')+'</span>','','people'):btn('invite',partnerLabel(),'UserPlus','invite'))+ib('search','Search','Find a problem')+ib('focus','Maximize','Toggle focus view')+'</div></header><div class="layout"><nav>'+nav+'<div class="spacer"></div>'+ib('settings','Settings','Profile and data')+'</nav>'+body+'</div>'
+const practice=currentPractice(),crumb=practice?'<span>'+ (practice.mode==='mixed'?'Mixed practice':'Cold re-solve')+'</span>':btn('today','Day '+String(day).padStart(2,0),'','text')+'<em>/</em><span>'+esc(D.days[day-1][1])+'</span>'+(page==='desk'?'<em>/</em><b>#'+id+'</b>':'')
+app.innerHTML='<header>'+brand+'<div class="crumb">'+crumb+'</div><div class="headerEnd">'+(peer?btn('room',avatar(me())+avatar(peer.name,'second')+'<span>'+(peer.online?'2 online':'Together')+'</span>','','people'):btn('invite',partnerLabel(),'UserPlus','invite'))+ib('search','Search','Find a problem')+ib('focus','Maximize','Toggle focus view')+'</div></header><div class="layout"><nav>'+nav+'<div class="spacer"></div>'+ib('settings','Settings','Profile and data')+'</nav>'+body+'</div>'
 tick()
 }
 function field(l,input){return '<label>'+l+input+'</label>'}
@@ -135,8 +138,35 @@ return '<article class="reading editorial"><small>PATTERN LESSON</small><h2>'+es
 }
 function history(i,r=S.records){return (r[i]||[]).slice().reverse().map(a=>'<div class="entry">'+status(a)+' <small>'+when(a.time)+'</small><p>'+esc(a.approach)+'</p>'+(a.cpp?'<details><summary>View code</summary><pre>'+esc(a.cpp)+'</pre></details>':'')+'</div>').join('')||'<p class="muted">No attempts yet.</p>'}
 function desk(){
+if(currentPractice())return practiceDesk()
 let q=rows[id],tabs=L[id]?['Practice','Hints','Visualise','Lesson','C++','Notes']:['Practice','Notes']
-shell('<main class="desk"><div class="headline"><h1>'+esc(q[3])+'</h1>'+lc(id)+'</div><div class="tabs">'+tabs.map(t=>btn('tab:'+t,t,'',tab===t?'active':'')).join('')+'</div><section id="lesson">'+lesson()+'</section></main><aside><div class="between"><h2>Session</h2><button data-a="clock" title="Start or pause your timer" class="time">'+ic(clock.start?'Pause':'Play',16)+'<span data-clock></span></button></div>'+pair()+'<div class="actions">'+btn('log','Log attempt','Check','primary')+btn('compare','Compare',peer&&latest(id)?'Users':'LockKeyhole')+'</div><hr><section id="steps">'+(tab==='Visualise'?timeline():queue(D.days[day-1][2]))+'</section><div class="bottom">'+btn('today','Today’s questions','ListChecks')+'</div></aside>')
+shell('<main class="desk"><div class="headline"><h1>'+esc(q[3])+'</h1>'+lc(id)+'</div><div class="tabs">'+tabs.map(t=>btn('tab:'+t,t,'',tab===t?'active':'')).join('')+'</div><section id="lesson">'+lesson()+'</section></main><aside><div class="between"><h2>Session</h2><button data-a="clock" title="Start or pause your timer" class="time">'+ic(clock.start?'Pause':'Play',16)+'<span data-clock></span></button></div>'+pair()+'<div class="actions">'+btn('log','Log attempt','Check','primary')+btn('compare','Compare',peer&&latest(id)?'Users':'LockKeyhole')+'</div>'+(hasSolved(S.records[id])?btn('cold:'+id,'Cold re-solve','RotateCcw','btn'):'')+'<hr><section id="steps">'+(tab==='Visualise'?timeline():queue(D.days[day-1][2]))+'</section><div class="bottom">'+btn('today','Today’s questions','ListChecks')+'</div></aside>')
+}
+function practiceDesk(){
+ const p=currentPractice(),problem=p.ids[p.index],lesson=L[problem],mixed=p.mode==='mixed'
+ shell('<main class="wide practice-focus"><div class="study-page-head"><div><small>'+ (mixed?'QUESTION '+(p.index+1)+' OF '+p.ids.length:'FROM MEMORY')+'</small><h1>'+esc(rows[problem][3])+'</h1><p>Try the problem independently before revealing help.</p></div>'+btn('pausePractice','Pause session','Pause')+'</div><section class="study-section practice-panel"><div class="between"><span>Session timer</span><button data-a="clock" class="time" aria-label="Start or pause your timer">'+ic(p.clock.start?'Pause':'Play',16)+'<span data-clock></span></button></div><div class="practice-actions">'+lc(problem)+btn('log','Log attempt','Check','primary')+'</div><div class="practice-actions">'+(lesson&&!p.revealed?btn('revealPractice','Reveal help','Eye'):'')+btn('skipPractice','Skip question','SkipForward')+'</div>'+(p.revealed&&lesson?'<div class="reading"><h3>Hint</h3><p>'+esc(lesson[2])+'</p><details><summary>Reference solution</summary><pre><code>'+hilite(lesson[4])+'</code></pre></details></div>':'')+'</section></main>')
+}
+function stopPracticeClock(p){if(p.clock.start){p.clock.ms=(p.clock.ms||0)+Date.now()-p.clock.start;delete p.clock.start}}
+function pausePractice(){
+ const p=currentPractice();if(!p)return
+ stopPracticeClock(p);p.active=false;practiceOpen=false;queueSave('')
+}
+function startPractice(mode,target){
+ const previous=cleanPractice(S.practice,rows)
+ if(previous&&previous.mode===mode&&(!target||previous.ids[previous.index]===target)){S.practice=previous}
+ else{
+  const ids=mode==='mixed'?mixedPractice({bank:D.bank,topics,records:S.records,day}):target&&rows[target]&&hasSolved(S.records[target])?[target]:coldCandidates(S.records,D.bank).slice(0,1)
+  if(!ids.length)return toast('Log a solved problem first.')
+  if(previous&&!confirm('Replace your unfinished practice session?'))return
+  S.practice={mode,ids,index:0,active:false,revealed:false,clock:{ms:0}}
+ }
+ pause();rememberPosition(false);S.practice.active=true;S.practice.clock.start??=Date.now();practiceOpen=true
+ if(modal.open)modal.close();queueSave('');return goto('desk')
+}
+function advancePractice(message){
+ const p=currentPractice();if(!p)return
+ if(++p.index<p.ids.length){p.revealed=false;p.clock={ms:0,start:Date.now()};queueSave(message);return desk()}
+ delete S.practice;practiceOpen=false;queueSave(message||'Practice complete');return goto(p.mode==='mixed'?'today':'review')
 }
 const queue=ids=>'<h3>Today’s core</h3>'+ids.map(i=>btn('q:'+i,esc(rows[i][3]),done(i)?'CircleCheck':'Circle','queue')).join('')
 function table(ids){
@@ -188,7 +218,7 @@ function sanitise(raw){
   if(!/^\d+$/.test(i)||!rows[i]||!Array.isArray(entries)||!entries.length)continue
   result.records[i]=entries.map(e=>{
    if(!['Old','Solo','Stuck','Helped'].includes(e.result)||!Number.isFinite(e.time)||!Number.isFinite(e.due)||!Number.isFinite(e.seconds))throw Error('This file contains an invalid attempt.')
-   return {result:e.result,time:e.time,due:e.due,gap:Number(e.gap)||1,confidence:Math.min(5,Math.max(1,Number(e.confidence)||3)),hints:Number(e.hints)||0,seconds:Math.max(0,Math.floor(e.seconds)),approach:good(e.approach),cpp:good(e.cpp)}
+   return {result:e.result,time:e.time,due:e.due,gap:Number(e.gap)||1,confidence:Math.min(5,Math.max(1,Number(e.confidence)||3)),hints:Number(e.hints)||0,seconds:Math.max(0,Math.floor(e.seconds)),approach:good(e.approach),cpp:good(e.cpp),...(['mixed','cold'].includes(e.practiceMode)?{practiceMode:e.practiceMode,revealed:!!e.revealed}:{})}
   })
  }
  for(let [i,n] of Object.entries(obj.notes||{}))if(/^\d+$/.test(i)&&rows[i])result.notes[i]=good(n,60000)
@@ -198,6 +228,7 @@ function sanitise(raw){
  result.clocks={};for(const [problem,value] of Object.entries(obj.clocks||{}))if(rows[problem]&&value&&Number.isFinite(value.ms))result.clocks[problem]={ms:Math.max(0,Math.min(86400000,value.ms)),hint:Math.max(0,Math.min(3,Number(value.hint)||0))}
  result.mistakes=Array.isArray(obj.mistakes)?obj.mistakes.filter(e=>rows[e?.problem]&&mistakeKinds.includes(e.kind)&&typeof e.text==='string'&&e.text.trim()&&Number.isFinite(e.time)).slice(0,1000).map(e=>({id:crypto.randomUUID(),problem:Number(e.problem),kind:e.kind,text:good(e.text,6000),fix:good(e.fix,6000),time:e.time,resolved:!!e.resolved})):[]
  if(obj.resume&&rows[obj.resume.id])result.resume={id:Number(obj.resume.id),tab:good(obj.resume.tab,20),step:Math.max(0,Math.min(10000,Number(obj.resume.step)||0)),hint:Math.max(0,Math.min(3,Number(obj.resume.hint)||0)),clock:{ms:Math.max(0,Math.min(86400000,Number(obj.resume.clock?.ms)||0))},...(Array.isArray(obj.resume.input)&&typeof obj.resume.input[0]==='string'?{input:[good(obj.resume.input[0],2000),Number(obj.resume.input[1])||0]}:{})}
+ const practice=cleanPractice(obj.practice,rows);if(practice){stopPracticeClock(practice);result.practice={...practice,active:false}}
  result.team=obj.team?.room===U.room?{room:U.room,...cleanTeam(obj.team,U.room)}:S.team
  return result
 }
@@ -256,10 +287,10 @@ function pageBody(){
 if(page==='library')return library()
 if(page==='journal')return journalView({...context(),mode:journalMode})
 let [n,t,core,extra,tip]=D.days[day-1]
-if(page==='today')return '<div class="study-page-head"><div><small>DAY '+day+' OF 90</small><h1>Today’s practice</h1><p>'+esc(t)+'</p></div><div class="study-section-actions">'+(S.resume&&rows[S.resume.id]?btn('resume','Resume question','Play','primary'):'')+btn('map','Roadmap','CalendarDays')+'</div></div>'+adaptiveView({...context(),plan:currentPlan()})+'<section class="study-section"><h2>Curriculum · '+esc(t)+'</h2><p>'+esc(tip)+'</p><h3>Core · '+core.filter(done).length+' / '+core.length+'</h3>'+table(core)+(extra.length?'<h3>Optional</h3>'+table(extra):'')+'</section><h3>Recent activity</h3>'+loglist()
+if(page==='today')return '<div class="study-page-head"><div><small>DAY '+day+' OF 90</small><h1>Today’s practice</h1><p>'+esc(t)+'</p></div><div class="study-section-actions">'+(S.resume&&rows[S.resume.id]?btn('resume','Resume question','Play','primary'):'')+btn('mixed',S.practice?.mode==='mixed'?'Resume mixed practice':'Mixed practice','Shuffle')+btn('map','Roadmap','CalendarDays')+'</div></div>'+adaptiveView({...context(),plan:currentPlan()})+'<section class="study-section"><h2>Curriculum · '+esc(t)+'</h2><p>'+esc(tip)+'</p><h3>Core · '+core.filter(done).length+' / '+core.length+'</h3>'+table(core)+(extra.length?'<h3>Optional</h3>'+table(extra):'')+'</section><h3>Recent activity</h3>'+loglist()
 if(page==='map')return title('90-day study plan','Roadmap',btn('today','Current day','CalendarDays'))+D.groups.map(([a,b,name])=>'<details class="block" '+(day>=a&&day<=b?'open':'')+'><summary><small>'+String(a).padStart(2,'0')+' – '+b+'</small>'+name+'</summary>'+D.days.slice(a-1,b).map(([j,x,c])=>'<button data-a="day:'+j+'" class="maprow '+(day===j?'selected':'')+'"><small>Day '+j+'</small>'+x+'<span>'+c.filter(done).length+' / '+c.length+'</span></button>').join('')+'</details>').join('')
 if(page==='bank')return title('515 questions','Problem bank')+'<div class="tools"><input type="search" id="find" placeholder="Find by title, LC number or pattern" value="'+esc(search)+'"><select id="filter">'+['All','Core','Stretch','Swap','Review','With lesson','Unsolved'].map(x=>'<option '+(x===filter?'selected':'')+'>'+x+'</option>').join('')+'</select></div><div id="results">'+results()+'</div>'
-if(page==='review')return '<div class="study-page-head"><div><small>SPACED REPETITION</small><h1>Review schedule</h1><p>Intervals adapt to your confidence, results and previous attempts.</p></div></div>'+reviewView(context())
+if(page==='review')return '<div class="study-page-head"><div><small>SPACED REPETITION</small><h1>Review schedule</h1><p>Intervals adapt to your confidence, results and previous attempts.</p></div>'+((S.practice?.mode==='cold'||coldCandidates(S.records,D.bank).length)?btn('cold',S.practice?.mode==='cold'?'Resume cold re-solve':'Cold re-solve','RotateCcw','primary'):'')+'</div>'+reviewView(context())
 if(page==='mock')return title('17 timed pairs','Blind mocks')+'<p>Use fresh questions. Give each solution one point each for approach, correct code, speed, testing and complexity.</p>'+D.days.filter(d=>d[2].length===2).map(([j,t,c,e,f])=>'<div class="mock"><b>Day '+j+'</b><div>'+c.map(i=>'<a href="'+link(i)+'" target="_blank" rel="noopener">#'+i+' '+ic('ExternalLink',14)+'</a>').join('')+'</div><small>'+(parseInt(f)||70)+' min</small><span>'+esc(S.mocks[j]?.score??'—')+' / 10</span>'+btn('mock:'+j,S.mocks[j]?.start?'Resume':'Open','Timer')+'</div>').join('')
 if(page==='room')return '<div class="study-page-head together-head"><div><small>PRIVATE STUDY SPACE</small><h1>Together</h1><div class="together-people">'+avatar(me())+(peer?avatar(peer.name,'second'):'')+'<span>'+(peer?esc(me())+' & '+esc(peer.name)+' · '+(peer.online?'Partner online':'Partner offline'):'Your private workspace')+'</span></div></div>'+btn('invite',peer?'Manage room':'Invite partner','Users','primary')+'</div>'+activityView(context())+teamView(context())+'<div class="study-two-col">'+recapView(context())+weaknessView({...context(),shared:true})+'</div><section class="study-section"><h2>Today · Day '+day+'</h2>'+table(all(day))+'</section>'+(peer?'<section class="study-section"><h2>Discussion</h2><div class="tools"><input id="message" placeholder="Ask a question or share a tip" maxlength="500">'+btn('send','Send','Send','primary')+'</div>'+[...S.chat.filter(m=>m.room===U.room).map(m=>({...m,n:me()})),...peer.chat.map(m=>({...m,n:peer.name}))].sort((a,b)=>b.t-a.t).map(m=>'<div class="entry"><b>'+esc(m.n)+'</b> <small>'+when(m.t)+'</small><p>'+esc(m.text)+'</p></div>').join('')+'</section>':'')+'<section class="study-section"><h2>Recent activity</h2>'+loglist()+'</section>'
 if(page==='stats')return '<div class="study-page-head"><div><small>PERSONAL PROGRESS</small><h1>Insights</h1><p>Understand what is improving and what needs more work.</p></div>'+btn('export','Export JSON','Download')+'</div>'+statSummary()+activityView({...context(),peer:null})+'<div class="study-two-col">'+weaknessView({...context(),peer:null})+recapView({...context(),peer:null})+'</div><section class="study-section"><h2>Curriculum coverage</h2><p>'+mycount()+' questions completed · '+due().length+' due for review</p>'+D.groups.map(([a,b,g])=>{let ids=D.days.slice(a-1,b).flatMap(d=>d[2]);return '<div class="metric"><span>'+g+'</span><progress value="'+ids.filter(done).length+'" max="'+ids.length+'"></progress><b>'+ids.filter(done).length+' / '+ids.length+'</b></div>'}).join('')+'</section><section class="study-section"><h2>Striver A2Z</h2><p>Enter the item count you’ve completed on the <a href="https://takeuforward.org/prep-hub/strivers-a2z-dsa-sheet" target="_blank" rel="noopener">original sheet</a>.</p>'+D.az.map(([name,n,d,tip],j)=>'<label class="metric"><span>'+name+'<small>'+tip+'</small></span><input data-az="'+j+'" type="number" value="'+(S.az[j]||0)+'" min="0" max="'+n+'"> / '+n+'</label>').join('')+'</section>'
@@ -270,7 +301,7 @@ function render(){const heatScroll=$('.heat-scroll')?.scrollLeft;if(page==='desk
 function stop(){clearInterval(playing);playing=null}
 let activeTransition=null
 function goto(p,animate=true){
- const changed=page!==p;stop();page=p;document.body.classList.remove('focus');if(p==='today')ensurePlan()
+ if(p!=='desk')pausePractice();const changed=page!==p;stop();page=p;document.body.classList.remove('focus');if(p==='today')ensurePlan()
  const update=()=>{render();window.scrollTo(0,0)}
  if(changed&&animate&&document.startViewTransition&&!matchMedia('(prefers-reduced-motion: reduce)').matches){activeTransition?.skipTransition();activeTransition=document.startViewTransition(update);activeTransition.finished.catch(()=>{})}else update()
 }
@@ -355,7 +386,7 @@ if(saving||saveQueue.status().dirty||v.version<U.version)return
 let old=JSON.stringify(peer),changed=v.version>U.version
 const roomChanged=v.peerPublic!==U.peerPublic||v.pairTag!==U.pairTag||v.handshake?.confirmed!==U.handshake?.confirmed||v.hasInvite!==U.hasInvite||v.pairError!==U.pairError
 if((changed||old!==JSON.stringify(v.partner))&&!body&&!force&&(modal.open||document.activeElement?.matches('input,textarea,select')||playing))return
-if(changed){S={records:{},notes:{},chat:[],az:{},mocks:{},...v.state};day=S.day||1}
+if(changed){S={records:{},notes:{},chat:[],az:{},mocks:{},...v.state};if(S.practice)S.practice=cleanPractice(S.practice,rows);practiceOpen=practiceOpen&&!!S.practice?.active;day=S.day||1}
 U=v;peer=v.partner
 if((changed||roomChanged||old!==JSON.stringify(peer))&&!modal.open&&!document.activeElement.matches('input,textarea,select')&&!playing)render()
 }
@@ -402,7 +433,12 @@ if(a==='recapNext'){recapOffset=Math.min(0,recapOffset+1);return render()}
 if(a==='planTarget')return popup('Daily practice target',field('Questions per day','<input id="dailyTarget" type="number" min="1" max="10" value="'+(S.studyTarget||5)+'">')+btn('savePlanTarget','Save target','Check','primary'))
 if(a==='savePlanTarget'){const value=Number($('#dailyTarget').value);if(!Number.isInteger(value)||value<1||value>10)throw Error('Choose between 1 and 10 questions.');S.studyTarget=value;S.plan=makePlan();queueSave('Daily plan updated');modal.close();return render()}
 if(a==='replan'){S.plan=makePlan();queueSave('Practice plan refreshed');return render()}
-if(a==='resume'){restorePosition();if(modal.open)modal.close();return goto('desk')}
+if(a==='mixed')return startPractice('mixed')
+if(a==='cold')return startPractice('cold',j||undefined)
+if(a==='pausePractice'){const mode=currentPractice()?.mode;pausePractice();return goto(mode==='cold'?'review':'today')}
+if(a==='skipPractice')return advancePractice('Question skipped')
+if(a==='revealPractice'){const p=currentPractice();if(p){p.revealed=true;queueSave('');return desk()}return}
+if(a==='resume'){pausePractice();restorePosition();if(modal.open)modal.close();return goto('desk')}
 if(a==='journalFilter'){journalMode=['all','open','resolved'].includes(val)?val:'all';return render()}
 if(a==='journalAdd')return editMistake(null)
 if(a==='journalEdit'){const entry=S.mistakes?.find(e=>e.id===val);if(entry)return editMistake(entry);return}
@@ -429,13 +465,13 @@ if(a==='begin'){S.mocks[j]={start:Date.now()};queueSave('Timer started');return 
 if(a==='finish'){let scores=[$('#s0').value,$('#s1').value];if(scores.some(v=>!/^[0-5]$/.test(v)))throw Error('Enter both scores from 0 to 5.');S.mocks[j]={scores,score:+scores[0]+ +scores[1]};queueSave();modal.close();return render()}
 if(routes.some(r=>r[0]===a))return goto(a)
 if(a==='search'){search='';filter='';goto('bank',false);return $('#find')?.focus()}
-if(a==='q'){if(!rows[j])return;pause();id=j;clock=loadClock(id);step=0;custom={};hint=clock.hint||0;tab='Practice';rememberPosition();if(modal.open)modal.close();return goto('desk')}
+if(a==='q'){if(!rows[j])return;pausePractice();pause();id=j;clock=loadClock(id);step=0;custom={};hint=clock.hint||0;tab='Practice';rememberPosition();if(modal.open)modal.close();return goto('desk')}
 if(a==='day'){day=j;S.day=j;queueSave('Day '+j+' selected');return goto('today')}
 if(a==='tab'){stop();tab=val;if(tab==='Hints')hint=Math.max(hint,1);if(tab==='Visualise')hint=Math.max(hint,2);if(tab==='C++'||tab==='Lesson')hint=3;clock.hint=hint;storeClock();rememberPosition();return desk()}
 if(a==='hinglish'){hint=2;clock.hint=2;storeClock();rememberPosition();return desk()}
 if(a==='copycode')return copy(L[id][4])
 if(a==='note'){S.notes[id]=$('#note').value;queueSave('Private note saved');delete drafts[id];return}
-if(a==='clock'){if(clock.start)pause();else{clock.start=Date.now();storeClock()}$('.time').innerHTML=ic(clock.start?'Pause':'Play',16)+'<span data-clock></span>';tick();rememberPosition();return}
+if(a==='clock'){const p=currentPractice();if(p){if(p.clock.start)stopPracticeClock(p);else p.clock.start=Date.now();queueSave('');return desk()}if(clock.start)pause();else{clock.start=Date.now();storeClock()}$('.time').innerHTML=ic(clock.start?'Pause':'Play',16)+'<span data-clock></span>';tick();rememberPosition();return}
 if(a==='play'){
 if(playing){stop();rememberPosition();return updateStep(step)}
 let n=model().steps.length;if(step>=n-1)step=0
@@ -445,17 +481,23 @@ if(['prev','next','step','reset'].includes(a)){stop();if(a==='reset')delete cust
 if(a==='input'){stop();let [raw,k]=custom[id]||examples[id];return popup('Try another input',field([3,20].includes(id)?'Enter text without commas':id===205?'Two strings, separated by a comma':id===290?'Pattern, then space-separated words':'Comma-separated values','<input id="raw" value="'+esc(raw)+'">')+(param()?field(examples[id]?.[4]||'k','<input type="number" id="k" value="'+k+'">'):'')+btn('apply','Run example','Play','primary'))}
 if(a==='apply'){let input=[$('#raw').value,Number($('#k')?.value||0)];trace(id,...input);custom[id]=input;step=0;rememberPosition();modal.close();return desk()}
 if(a==='log'){
-pause();stop();tick();$('.time').innerHTML=ic('Play',16)+'<span data-clock>'+fmt(elapsed())+'</span>';rememberPosition()
-return popup('Log attempt · #'+id,field('Result','<select id="result">'+['Solo','Helped','Stuck','Old'].map(x=>'<option '+(x===(hint?'Helped':'Solo')?'selected':'')+'>'+x+'</option>').join('')+'</select>')+field('Time in minutes','<input id="minutes" type="number" min="0" max="1440" step="any" value="'+(elapsed()/60).toFixed(2)+'">')+field('Confidence','<select id="confidence"><option value="1">1 — Could not explain it</option><option value="2">2 — Needed substantial help</option><option value="3" selected>3 — Understand the approach</option><option value="4">4 — Could solve again</option><option value="5">5 — Can explain and adapt it</option></select>')+field('Approach to share','<textarea id="approach" rows="3" placeholder="What did you try?"></textarea>')+field('C++ code (optional)','<textarea id="cpp" rows="4" maxlength="16000"></textarea>')+'<details class="private-capture"><summary>Private mistake journal (optional)</summary>'+field('Mistake type','<select id="attemptMistakeKind">'+mistakeKinds.map(k=>'<option>'+esc(k)+'</option>').join('')+'</select>')+field('What went wrong?','<textarea id="attemptMistake" rows="3" maxlength="6000"></textarea>')+field('What to remember next time','<textarea id="attemptFix" rows="2" maxlength="6000"></textarea>')+'</details><p class="muted">Your partner can read your approach and code after logging their own attempt. Confidence and journal entries stay private.</p>'+btn('record','Save attempt','Check','primary'))}
+ const p=currentPractice(),problem=p?p.ids[p.index]:id
+ if(p){stopPracticeClock(p);queueSave('')}else{pause();rememberPosition()}
+ stop();tick();$('.time').innerHTML=ic('Play',16)+'<span data-clock>'+fmt(elapsed())+'</span>'
+ const options=(p?.revealed?['Helped','Stuck']:hint&&!p?['Helped','Solo','Stuck']:['Solo','Helped','Stuck']).map(result=>btn('record:'+result,result==='Solo'?'Solved solo':result==='Helped'?'Solved with help':'Stuck','','quick-result '+(result===(p?.revealed||(!p&&hint)?'Helped':'Solo')?'primary':''))).join('')
+ return popup('Log attempt · #'+problem,field('Time in minutes','<input id="minutes" type="number" min="0" max="1440" step="any" value="'+(elapsed()/60).toFixed(2)+'">')+'<details class="quick-details"><summary>Add notes, confidence or code (optional)</summary>'+field('Confidence','<select id="confidence"><option value="">Automatic</option><option value="1">1 — Could not explain it</option><option value="2">2 — Needed substantial help</option><option value="3">3 — Understand the approach</option><option value="4">4 — Could solve again</option><option value="5">5 — Can explain and adapt it</option></select>')+field('Approach to share','<textarea id="approach" rows="3" placeholder="What did you try?"></textarea>')+field('C++ code (optional)','<textarea id="cpp" rows="4" maxlength="16000"></textarea>')+'<details class="private-capture"><summary>Private mistake journal (optional)</summary>'+field('Mistake type','<select id="attemptMistakeKind">'+mistakeKinds.map(k=>'<option>'+esc(k)+'</option>').join('')+'</select>')+field('What went wrong?','<textarea id="attemptMistake" rows="3" maxlength="6000"></textarea>')+field('What to remember next time','<textarea id="attemptFix" rows="2" maxlength="6000"></textarea>')+'</details><p class="muted">Your partner can read your approach and code after logging their own attempt. Confidence and journal entries stay private.</p></details><div class="quick-results">'+options+'</div>'+(!p?btn('record:Old','Previously solved','','text'):'') )
+}
 if(a==='record'){
-let result=$('#result').value,time=Date.now(),m=Number($('#minutes').value)
-if(!Number.isFinite(m)||m<0||m>1440)throw Error('Check your minutes.')
-const confidence=Number($('#confidence').value),arr=S.records[id]??=[],schedule=nextReview(arr,result,confidence,time,hint)
-arr.push({result,time,...schedule,seconds:Math.round(m*60),hints:hint,approach:$('#approach').value,cpp:$('#cpp').value})
-const mistake=$('#attemptMistake').value.trim()
-if(mistake){S.mistakes??=[];S.mistakes.push({id:crypto.randomUUID(),problem:id,kind:$('#attemptMistakeKind').value,text:mistake,fix:$('#attemptFix').value.trim(),time,resolved:false})}
-clock={};hint=0;pause();rememberPosition(false);clearTimeout(positionTimer);queueSave('Logged · review in '+schedule.gap+' days',true)
-modal.close();return desk()}
+ const p=currentPractice(),problem=p?p.ids[p.index]:id,m=Number($('#minutes').value),time=Date.now()
+ if(!Number.isFinite(m)||m<0||m>1440)throw Error('Check your minutes.')
+ const {result,confidence}=quickOutcome(val,$('#confidence').value,!!p?.revealed),hints=p?(p.revealed?3:0):hint,arr=S.records[problem]??=[],schedule=nextReview(arr,result,confidence,time,hints)
+ arr.push({result,time,...schedule,seconds:Math.round(m*60),hints,approach:$('#approach').value,cpp:$('#cpp').value,...(p?{practiceMode:p.mode,revealed:p.revealed}:{})})
+ const mistake=$('#attemptMistake').value.trim()
+ if(mistake){S.mistakes??=[];S.mistakes.push({id:crypto.randomUUID(),problem,kind:$('#attemptMistakeKind').value,text:mistake,fix:$('#attemptFix').value.trim(),time,resolved:false})}
+ const message='Logged · review in '+schedule.gap+' days'
+ modal.close();if(p)return advancePractice(message)
+ clock={};hint=0;pause();rememberPosition(false);clearTimeout(positionTimer);queueSave(message,true);return desk()
+}
 if(a==='compare'){if(!peer)return roomDialog()
 return popup('Compare · #'+id,'<h3>Your attempts</h3>'+history(id)+'<h3>'+esc(peer.name)+'</h3>'+(latest(id)?history(id,peer.records):'<p>Log your attempt first to reveal their approach.</p>'))}
 if(a==='invite'){roomDialog();poll();return}
@@ -499,7 +541,7 @@ if(a==='restore'){
  if(!file||file.size>1300000)throw Error('Choose a JSON backup smaller than 1.3 MB.')
  const incoming=sanitise(JSON.parse(await file.text()))
  if(!confirm('Replace your progress with this backup of '+Object.keys(incoming.records).length+' questions? Your room connection is preserved.'))return
- S=incoming;queueSave('Progress restored')
+ S=incoming;practiceOpen=false;queueSave('Progress restored')
  day=S.day;modal.close();return goto('today')
 }
 if(a==='export'){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...S,chat:[]},null,2)],{type:'application/json'}));a.download='tandem-progress.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
@@ -518,6 +560,8 @@ document.addEventListener('change',e=>{if(e.target.dataset.az){S.az[e.target.dat
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('focus');if((e.ctrlKey||e.metaKey)&&e.key==='k'&&!modal.open){e.preventDefault();act('search')}})
 document.addEventListener('keydown',e=>{const cell=e.target.closest?.('[data-a^="heat:"]'),offset={ArrowLeft:-7,ArrowRight:7,ArrowUp:-1,ArrowDown:1}[e.key];if(!cell||!offset)return;e.preventDefault();const next=document.querySelector('[data-a="heat:'+shiftDay(cell.dataset.a.slice(5),offset)+'"]');if(next){cell.tabIndex=-1;next.tabIndex=0;next.focus()}})
 await restorePending()
+if(S.practice)S.practice=cleanPractice(S.practice,rows)
+practiceOpen=!!S.practice?.active
 restorePosition()
 render()
 updateSyncStatus(saveQueue.status())

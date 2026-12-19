@@ -102,6 +102,32 @@ export function reviewQueue(records,now=Date.now()){
  return validAttempt(last)&&Number.isFinite(last.due)?[{id:Number(id),...last,overdue:last.due<=now}]:[]
  }).sort((a,b)=>a.due-b.due||Number(b.result==='Stuck')-Number(a.result==='Stuck'))
 }
+export const hasSolved=list=>Array.isArray(list)&&list.some(a=>a?.result==='Solo'||a?.result==='Helped'||a?.result==='Old')
+export function coldCandidates(records,bank,now=Date.now()){
+ const known=new Set(bank.map(row=>row[2]))
+ return Object.entries(records||{}).flatMap(([id,list])=>{
+ const last=Array.isArray(list)?list.at(-1):null
+ return known.has(Number(id))&&hasSolved(list)&&validAttempt(last)?[{id:Number(id),due:Number.isFinite(last.due)?last.due:Infinity,time:last.time}]:[]
+ }).sort((a,b)=>Number(b.due<=now)-Number(a.due<=now)||a.due-b.due||a.time-b.time).map(row=>row.id)
+}
+export function mixedPractice({bank,topics,records={},day=1,count=3,random=Math.random}){
+ const introduced=new Set(bank.filter(row=>(row[0]>0&&row[0]<=day)||records[row[2]]?.length).map(row=>topics[row[2]])),used=new Set(),chosen=[]
+ const candidates=bank.map(row=>({id:row[2],topic:topics[row[2]],priority:(records[row[2]]?.length?2:0)+(introduced.has(topics[row[2]])?0:row[0]>0&&row[0]<=day+14?4:6),random:random()})).sort((a,b)=>a.priority-b.priority||a.random-b.random)
+ for(const candidate of candidates){if(!used.has(candidate.topic)){used.add(candidate.topic);chosen.push(candidate.id);if(chosen.length===count)break}}
+ return chosen
+}
+export function cleanPractice(value,rows){
+ if(!value||!['mixed','cold'].includes(value.mode)||!Array.isArray(value.ids)||!value.ids.length||value.ids.length>3||(value.mode==='cold'&&value.ids.length!==1)||new Set(value.ids).size!==value.ids.length||value.ids.some(id=>!Number.isInteger(id)||!rows[id])||!Number.isInteger(value.index)||value.index<0||value.index>=value.ids.length)return null
+ const clock={ms:Math.max(0,Math.min(86400000,Number(value.clock?.ms)||0))}
+ if(Number.isFinite(value.clock?.start)&&value.clock.start<=Date.now()&&Date.now()-value.clock.start<86400000)clock.start=value.clock.start
+ return {mode:value.mode,ids:[...value.ids],index:value.index,active:!!value.active,revealed:!!value.revealed,clock}
+}
+export function quickOutcome(result,confidence,revealed=false){
+ if(!['Solo','Helped','Stuck','Old'].includes(result))throw Error('Choose an attempt result.')
+ const outcome=revealed&&result==='Solo'?'Helped':result,defaults={Solo:3,Helped:3,Stuck:1,Old:3}
+ const rating=Number(confidence)
+ return {result:outcome,confidence:Number.isInteger(rating)&&rating>=1&&rating<=5?rating:defaults[outcome]}
+}
 export function adaptivePlan({records={},bank,topics,core=[],target=5,now=Date.now()}){
  const count=Math.max(1,Math.min(10,Number(target)||5)),chosen=[],seen=new Set()
  const add=(id,reason)=>{id=Number(id);if(chosen.length<count&&!seen.has(id)&&bank.some(r=>r[2]===id)){seen.add(id);chosen.push({id,reason})}}

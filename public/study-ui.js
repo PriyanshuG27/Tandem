@@ -1,4 +1,4 @@
-import {activityByDay,streak,pairStreak,heatmap,weeklyStats,weaknesses,sharedWeakness,cleanTeam,overlapSlots,weekDays,localDay,shiftDay,reviewQueue,mistakeKinds} from './study-tools.js'
+import {hasSolved,activityByDay,streak,pairStreak,heatmap,weeklyStats,weaknesses,sharedWeakness,cleanTeam,overlapSlots,weekDays,localDay,shiftDay,reviewQueue,mistakeKinds} from './study-tools.js'
 
 const minutes=value=>value>=60?Math.floor(value/60)+'h '+value%60+'m':value+'m'
 const percent=(value,target)=>Math.min(100,Math.round(value*100/Math.max(1,target)))
@@ -65,7 +65,7 @@ export function adaptiveView({S,plan,rows,esc,btn}){
 
 export function reviewView({S,rows,esc,btn}){
  const queue=reviewQueue(S.records).filter(r=>rows[r.id]),due=queue.filter(r=>r.overdue),upcoming=queue.filter(r=>!r.overdue),today=localDay()
- const row=r=>'<button type="button" class="review-row" data-a="q:'+r.id+'"><div><strong>'+esc(rows[r.id][3])+'</strong><small>#'+r.id+' · '+esc(r.result)+' · '+(r.confidence?'Confidence '+r.confidence+'/5':'Review scheduled')+'</small></div><div><b class="'+(r.overdue?'review-due':'')+'">'+(r.overdue?(localDay(r.due)===today?'Today':'Overdue'):shortDate(r.due))+'</b><small>'+Math.max(1,Number(r.gap)||1)+'-day interval</small></div></button>'
+ const row=r=>'<button type="button" class="review-row" data-a="'+(hasSolved(S.records[r.id])?'cold:':'q:')+r.id+'"><div><strong>'+esc(rows[r.id][3])+'</strong><small>#'+r.id+' · '+esc(r.result)+' · '+(hasSolved(S.records[r.id])?'Cold re-solve · ':'')+(r.confidence?'Confidence '+r.confidence+'/5':'Review scheduled')+'</small></div><div><b class="'+(r.overdue?'review-due':'')+'">'+(r.overdue?(localDay(r.due)===today?'Today':'Overdue'):shortDate(r.due))+'</b><small>'+Math.max(1,Number(r.gap)||1)+'-day interval</small></div></button>'
  return '<div class="study-metrics duo">'+metric('Due for review',due.length,'Prioritized by date')+metric('Upcoming',upcoming.length,'Scheduled from your attempts')+'</div>'+section('Due now',due.length?due.map(row).join(''):empty('Nothing due today.','Your next review will appear when its interval ends.'))+section('Upcoming reviews',upcoming.length?upcoming.map(row).join(''):empty('No upcoming reviews.','Log a problem to start spaced repetition.'))
 }
 

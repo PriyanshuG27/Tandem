@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {createHash,randomUUID} from 'node:crypto'
 import {createSaveQueue} from './public/sync.js'
-import {activityByDay,streak,pairStreak,heatmap,weeklyStats,weaknesses,sharedWeakness,adaptivePlan,nextReview,cleanAvailability,overlapSlots,topicFor,localDay} from './public/study-tools.js'
+import {activityByDay,streak,pairStreak,heatmap,weeklyStats,weaknesses,sharedWeakness,adaptivePlan,nextReview,cleanAvailability,overlapSlots,topicFor,localDay,mixedPractice,coldCandidates,hasSolved,quickOutcome,cleanPractice} from './public/study-tools.js'
 import {sameStudyState} from './public/offline.js'
 import {recoveryMaterial,inviteMaterial,shortInvitation,shortJoin,pairingHandshake,activePair,newVault,lockVault,unlockVault,encryptPrivate,decryptPrivate,encryptShared,decryptSnapshot,randomKey,seal,unseal} from './public/crypto.js'
 const db=new DatabaseSync(':memory:')
@@ -56,7 +56,7 @@ await assert.rejects(unlockVault(randomKey(),a.profileId,stored.vault))
 await assert.rejects(unlockVault(a.recovery.proof,a.profileId,stored.vault))
 const room=(await snapshot(a)).room
 const record={result:'Solo',time:123,seconds:60,hints:0,approach:'my secret approach',cpp:'my secret C++'}
-const privateState={records:{560:[{...record,confidence:5}]},notes:{560:'private notebook text'},mistakes:[{id:'private-entry',text:'private journal mistake'}],resume:{id:560,tab:'Practice'},plan:{items:[{id:560,reason:'private practice'}]},team:{room,goal:12,availability:{timezone:'Asia/Kolkata',slots:[{day:0,start:'18:00',end:'20:00'}]}},chat:[{room:'old',t:10,text:'old private chat'},{room,t:11,text:'room chat secret'}]}
+const privateState={records:{560:[{...record,confidence:5,practiceMode:'cold',revealed:false}]},practice:{mode:'cold',ids:[560],index:0,active:true,clock:{ms:0}},notes:{560:'private notebook text'},mistakes:[{id:'private-entry',text:'private journal mistake'}],resume:{id:560,tab:'Practice'},plan:{items:[{id:560,reason:'private practice'}]},team:{room,goal:12,availability:{timezone:'Asia/Kolkata',slots:[{day:0,start:'18:00',end:'20:00'}]}},chat:[{room:'old',t:10,text:'old private chat'},{room,t:11,text:'room chat secret'}]}
 queryCount=0
 const firstSave=await save(a,privateState,0,room)
 assert.equal(queryCount,1)
@@ -77,6 +77,8 @@ let bView=await snapshot(b)
 assert.equal(bView.partner.name,'Private Alice')
 assert.equal(bView.partner.notes,undefined)
 assert.equal(bView.partner.mistakes,undefined)
+assert.equal(bView.partner.practice,undefined)
+assert.equal(bView.partner.records[560][0].practiceMode,undefined)
 assert.equal(bView.partner.plan,undefined)
 assert.equal(bView.partner.resume,undefined)
 assert.equal(bView.partner.records[560][0].confidence,undefined)
@@ -262,3 +264,14 @@ connected=true;await offlineQueue.flush();assert.equal(offlineRequests,1);assert
 assert.equal(sameStudyState({notes:{1:'a'},records:{2:[]}}, {records:{2:[]},notes:{1:'a'}}),true)
 assert.equal(sameStudyState({notes:{1:'a'}},{notes:{1:'b'}}),false)
 console.log('Adaptive plans, reviews, personal and shared insights, heatmaps, streaks, availability, private journal isolation, and offline queue passed.')
+
+const practiceIds=mixedPractice({bank:testBank,topics:testTopics,records:personal,day:1,random:()=>0.5})
+assert.equal(practiceIds.length,3);assert.equal(new Set(practiceIds.map(id=>testTopics[id])).size,3)
+assert.ok(coldCandidates(personal,testBank,testNow).every(id=>hasSolved(personal[id])))
+assert.deepEqual(quickOutcome('Solo','',true),{result:'Helped',confidence:3})
+assert.deepEqual(quickOutcome('Stuck',''),{result:'Stuck',confidence:1})
+assert.deepEqual(quickOutcome('Solo','5'),{result:'Solo',confidence:5})
+const practiceRows=Object.fromEntries(testBank.map(r=>[r[2],r]))
+assert.equal(cleanPractice({mode:'cold',ids:[1,2],index:0},practiceRows),null)
+assert.equal(cleanPractice({mode:'mixed',ids:practiceIds,index:1,active:true,revealed:true,clock:{ms:1000}},practiceRows).index,1)
+console.log('Mixed practice, cold re-solves and quick outcomes passed.')
