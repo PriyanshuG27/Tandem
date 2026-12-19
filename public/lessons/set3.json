@@ -1,0 +1,155 @@
+{
+  "72": [
+    "Convert one string to another with as few insertions, deletions and replacements as possible. Each costs one. Lengths range from 0 to 500.",
+    "Try all edit sequences recursively. The same pair of remaining suffixes occurs on many branches.",
+    "Line up the final characters of two prefixes.",
+    "The empty-prefix cost is the other prefix's length. Matching ends need no edit. Otherwise the last edit consumes a source letter, a target letter or both. Take one plus the cheapest corresponding predecessor. Reset column zero each row or deletion into an empty target will be undercounted.",
+    "class Solution {\npublic:\n    int minDistance(string a, string b) {\n        if (a.size() < b.size())\n            a.swap(b);\n        vector<int> d(b.size() + 1);\n        iota(d.begin(), d.end(), 0);\n        for (char c : a) {\n            int diag = d[0]++;\n            for (int j = 1; j <= b.size(); ++j) {\n                int up = d[j];\n                d[j] = c == b[j - 1] ? diag : 1 + min({up, d[j - 1], diag});\n                diag = up;\n            }\n        }\n        return d.back();\n    }\n};",
+    "O(mn) time, O(min(m,n)) DP space.",
+    "Replace karne par dono words ka ek-ek letter khatam hota hai.",
+    "How would unequal insertion and deletion costs affect swapping the strings?",
+    [
+      "Input cat to at.",
+      "For empty source the row is [0,1,2].",
+      "After c it is [1,1,2], after ca it is [2,1,2].",
+      "Matching t yields [3,2,1]. Output 1."
+    ],
+    "Levenshtein DP"
+  ],
+  "92": [
+    "Reverse the nodes from 1-based position left through right in a singly linked list. Both positions are valid. Keep the other nodes in order.",
+    "Collect node pointers, reverse the selected range and reconnect. This stores the entire list.",
+    "The first node of the range will become its tail.",
+    "Stop a predecessor just before the range. Repeatedly detach the node after the fixed tail and insert it at the front of the range. Each move adds one reversed node while keeping the suffix attached. A dummy predecessor handles left=1.",
+    "class Solution {\npublic:\n    ListNode* reverseBetween(ListNode* head, int left, int right) {\n        ListNode dummy(0, head);\n        auto pre = &dummy;\n        for (int i = 1; i < left; ++i)\n            pre = pre->next;\n        auto tail = pre->next;\n        for (int i = left; i < right; ++i) {\n            auto x = tail->next;\n            tail->next = x->next;\n            x->next = pre->next;\n            pre->next = x;\n        }\n        return dummy.next;\n    }\n};",
+    "O(right) time, O(1) space.",
+    "Range ka pehla node wahin rakho aur uske baad wale ko aage le aao.",
+    "How would you reverse a range if the right endpoint might exceed the list length?",
+    [
+      "Input [1,2,3,4,5], left=2, right=4.",
+      "Keep 1 as predecessor and 2 as tail.",
+      "Move 3 forward to get [1,3,2,4,5].",
+      "Move 4 forward. Output [1,4,3,2,5]."
+    ],
+    "Head insertion"
+  ],
+  "115": [
+    "Count the index selections in s that spell t in order. Lengths are at most 1000 and the final count fits a signed 32-bit integer.",
+    "Enumerate all keep-or-skip choices. Repeated letters create exponentially many paths.",
+    "One new source letter may extend several different target prefixes.",
+    "Let d[j] count ways to form the first j target letters. Skipping keeps d[j], while a match adds d[j−1]. Update backwards to prevent reusing the same source position. Saturate large intermediate counts since only additions occur and the final answer fits.",
+    "class Solution {\npublic:\n    int numDistinct(string s, string t) {\n        vector<long long> d(t.size() + 1);\n        d[0] = 1;\n        for (char c : s)\n            for (int j = t.size(); j > 0; --j)\n                if (c == t[j - 1])\n                    d[j] = min(2147483647LL, d[j] + d[j - 1]);\n        return d.back();\n    }\n};",
+    "O(|s|·|t|) time, O(|t|) space.",
+    "Target ko ulta chalao, warna ek hi source letter do baar lag jayega.",
+    "How would you count modulo a given prime if the answer were unbounded?",
+    [
+      "Input s=aaa, t=aa.",
+      "Start with [1,0,0].",
+      "The first two letters give [1,1,0] then [1,2,1].",
+      "The last gives [1,3,3]. Output 3."
+    ],
+    "Backward counting DP"
+  ],
+  "139": [
+    "Decide whether a lowercase string of length at most 300 can be split into dictionary words. Words may repeat and have length at most 20.",
+    "Try every cut recursively. Failed suffixes are retried under many different prefixes.",
+    "Only start matching a word after a reachable cut.",
+    "Mark position zero reachable. From each reachable position, walk a dictionary trie and mark every terminal endpoint reachable. Each mark extends a valid split, and every valid next word follows such a path. Continue past a terminal because a longer word may be essential.",
+    "class Solution {\npublic:\n    bool wordBreak(string s, vector<string>& words) {\n        struct Node {\n            int to[26] = {};\n            bool end = false;\n        };\n        vector<Node> t(1);\n        for (auto& w : words) {\n            int p = 0;\n            for (char c : w) {\n                int k = c - 'a';\n                if (!t[p].to[k]) {\n                    t[p].to[k] = t.size();\n                    t.emplace_back();\n                }\n                p = t[p].to[k];\n            }\n            t[p].end = true;\n        }\n        vector<bool> ok(s.size() + 1);\n        ok[0] = true;\n        for (int i = 0; i < s.size(); ++i)\n            if (ok[i]) {\n                int p = 0;\n                for (int j = i; j < s.size(); ++j) {\n                    p = t[p].to[s[j] - 'a'];\n                    if (!p)\n                        break;\n                    if (t[p].end)\n                        ok[j + 1] = true;\n                }\n            }\n        return ok.back();\n    }\n};",
+    "O(D+nL) time, O(D+n) space for D dictionary letters and maximum word length L.",
+    "Jahan tak split ban gaya hai, wahin se agla word dhoondo.",
+    "How would you return a split using the fewest words?",
+    [
+      "Input cars, words [car,ca,rs].",
+      "From 0 mark 2 for ca and 3 for car.",
+      "From 2, rs reaches 4.",
+      "Output true."
+    ],
+    "Trie and prefix reachability"
+  ],
+  "354": [
+    "Nest as many of up to 100,000 envelopes as possible. Both dimensions must increase strictly. Rotation is forbidden.",
+    "Sort by width and check every predecessor with DP. Quadratic comparisons are too expensive.",
+    "Make equal widths appear in decreasing height order.",
+    "Sort widths ascending, breaking ties by descending height. A strictly increasing height subsequence then takes at most one envelope per width. Keep the smallest possible final height for each chain length. Replacing the first tail at least h preserves every extension opportunity. Using upper_bound would admit equal heights.",
+    "class Solution {\npublic:\n    int maxEnvelopes(vector<vector<int>>& a) {\n        sort(a.begin(), a.end(), [](auto& x, auto& y) {\n            return x[0] == y[0] ? x[1] > y[1] : x[0] < y[0];\n        });\n        vector<int> t;\n        for (auto& e : a) {\n            auto p = lower_bound(t.begin(), t.end(), e[1]);\n            if (p == t.end())\n                t.push_back(e[1]);\n            else\n                *p = e[1];\n        }\n        return t.size();\n    }\n};",
+    "O(n log n) time, O(n) space.",
+    "Width same ho toh badi height pehle rakho, warna dono chun loge.",
+    "How would you recover the actual chain of envelopes?",
+    [
+      "Input [[2,3],[3,4],[3,5],[4,6]].",
+      "Sorted heights are 3,5,4,6.",
+      "Tails grow to [3,5], then become [3,4].",
+      "Append 6. Output 3."
+    ],
+    "LIS with descending ties"
+  ],
+  "516": [
+    "Return the length of the longest palindromic subsequence in a string of up to 1000 characters. Gaps are allowed.",
+    "Check all subsequences for symmetry. The number of candidates doubles with every character.",
+    "Consider the two ends of an interval together.",
+    "Sweep left endpoints backwards. Before updating j, d[j] excludes the left end and d[j−1] already excludes the right. Equal ends can surround an optimal interior. Unequal ends force a skip. Save the old diagonal and initialize each singleton to one, including odd centers.",
+    "class Solution {\npublic:\n    int longestPalindromeSubseq(string s) {\n        int n = s.size();\n        vector<int> d(n);\n        for (int i = n - 1; i >= 0; --i) {\n            d[i] = 1;\n            int inner = 0;\n            for (int j = i + 1; j < n; ++j) {\n                int old = d[j];\n                d[j] = s[i] == s[j] ? inner + 2 : max(d[j], d[j - 1]);\n                inner = old;\n            }\n        }\n        return d.back();\n    }\n};",
+    "O(n²) time, O(n) space.",
+    "Dono kinare milte hain toh beech ke palindrome ko dono taraf se badhao.",
+    "How many deletions would turn the string into a palindrome?",
+    [
+      "Input abca.",
+      "Inside bc, either single letter gives 1.",
+      "The outer a characters add 2 around b or c.",
+      "Output 3."
+    ],
+    "Interval DP"
+  ],
+  "583": [
+    "Given two words of length at most 500 each, find the fewest single-character deletions across both that make them equal.",
+    "Branch on deleting from either word. Different deletion orders revisit the same prefixes exponentially often.",
+    "Which letters survive in both words?",
+    "The survivors form a common subsequence. Keeping L letters saves exactly 2L deletions, so maximize L with prefix DP. Equal ends extend the previous diagonal. Different ends require skipping one side. Count deleted characters from both words, even when their lengths differ.",
+    "class Solution {\npublic:\n    int minDistance(string a, string b) {\n        if (a.size() < b.size())\n            a.swap(b);\n        vector<int> d(b.size() + 1);\n        for (char c : a) {\n            int diag = 0;\n            for (int j = 1; j <= b.size(); ++j) {\n                int old = d[j];\n                d[j] = c == b[j - 1] ? diag + 1 : max(d[j], d[j - 1]);\n                diag = old;\n            }\n        }\n        return a.size() + b.size() - 2 * d.back();\n    }\n};",
+    "O(mn) time, O(min(m,n)) DP space.",
+    "Jo common letters bachenge, har ek se do deletions bachengi.",
+    "What recurrence works if deleting a character costs its ASCII value?",
+    [
+      "Input sea and eat.",
+      "The common subsequence ea has length 2.",
+      "Delete s from sea and t from eat.",
+      "Output 3+3−2×2 = 2."
+    ],
+    "Deletion distance via LCS"
+  ],
+  "621": [
+    "Schedule up to 10,000 unit tasks labeled A–Z, in any order. Identical labels need at least n intervening slots. Minimize total slots including idle time.",
+    "Simulate each slot by scanning all labels, spending time even during long idle runs.",
+    "The most frequent labels determine the gaps that might need idle slots.",
+    "Let f be the top frequency and c the number tied. The first f−1 rounds need width at least n+1, then c final copies remain. Spread other labels across rounds, one copy per label per round, filling the shortest rounds first. Any excess fills the schedule without idles. Never return less than the task count.",
+    "class Solution {\npublic:\n    int leastInterval(vector<char>& tasks, int n) {\n        int a[26] = {};\n        for (char c : tasks)\n            ++a[c - 'A'];\n        int f = *max_element(a, a + 26);\n        int tied = count(a, a + 26, f);\n        return max((int)tasks.size(), (f - 1) * (n + 1) + tied);\n    }\n};",
+    "O(T) time, O(1) space for 26 labels.",
+    "Sabse zyada baar aane wale saare letters ko aakhri round mein gino.",
+    "How would you construct an actual minimum-length schedule?",
+    [
+      "Input AAABBB, n=2.",
+      "Both labels occur 3 times, so f=3 and c=2.",
+      "Schedule AB_ AB_ AB, where _ is idle.",
+      "Output 8."
+    ],
+    "Cooldown counting"
+  ],
+  "1143": [
+    "Find the maximum length of a sequence obtainable from both strings by deleting characters without changing order. Each length is at most 1000.",
+    "Enumerate subsequences of one string and test each against the other. There are exponentially many choices.",
+    "Ask what the last two characters contribute.",
+    "For matching ends, extend the best pair of shorter prefixes by one. Otherwise at least one end must be skipped, so take the better of up and left. In a rolling row, save the old upper cell before overwriting it because it becomes the next diagonal.",
+    "class Solution {\npublic:\n    int longestCommonSubsequence(string a, string b) {\n        if (a.size() < b.size())\n            a.swap(b);\n        vector<int> d(b.size() + 1);\n        for (char c : a) {\n            int diag = 0;\n            for (int j = 1; j <= b.size(); ++j) {\n                int up = d[j];\n                d[j] = c == b[j - 1] ? diag + 1 : max(up, d[j - 1]);\n                diag = up;\n            }\n        }\n        return d.back();\n    }\n};",
+    "O(mn) time, O(min(m,n)) DP space.",
+    "Dono akshar mil gaye toh pichhle diagonal mein ek jodo.",
+    "How could you reconstruct one longest common subsequence?",
+    [
+      "Input a=abc, b=ac.",
+      "After a the row is [0,1,1].",
+      "After b it stays [0,1,1].",
+      "Matching c gives [0,1,2]. Output 2."
+    ],
+    "Rolling LCS DP"
+  ]
+}

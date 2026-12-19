@@ -1,0 +1,172 @@
+{
+  "3": [
+    "Return the length of the longest contiguous substring with no repeated character. Spaces and symbols count, and the string may be empty.",
+    "Grow a fresh set from every start until a duplicate appears. Long distinct stretches get scanned repeatedly.",
+    "Remember where each character last appeared.",
+    "Keep the earliest valid left boundary for each right endpoint. A repeated character forces left past its previous occurrence only if that occurrence is still inside. Taking the maximum prevents moving backward. Store positions plus one so zero means unseen.",
+    "class Solution {\npublic:\n    int lengthOfLongestSubstring(string s) {\n        int after[256] = {}, left = 0, best = 0;\n        for (int i = 0; i < int(s.size()); ++i) {\n            unsigned char c = s[i];\n            left = max(left, after[c]);\n            after[c] = i + 1;\n            best = max(best, i - left + 1);\n        }\n        return best;\n    }\n};",
+    "O(n) time, O(1) auxiliary space for a byte alphabet.",
+    "Purana character window ke bahar hai toh left ko wapas mat kheecho.",
+    "How would you return the earliest longest substring itself?",
+    [
+      "Input 'abba'",
+      "Read 'ab' with left 0 and best 2.",
+      "The next b moves left to 2.",
+      "The old a is outside. Keep left 2 and output 2."
+    ],
+    "Last-seen sliding window"
+  ],
+  "11": [
+    "Pick two vertical lines at different indices to maximize width times the shorter height. Heights are nonnegative and there can be 100,000 lines.",
+    "Evaluate every pair. Quadratic work repeats comparisons with narrow containers.",
+    "Which wall limits the water even if the opposite wall gets taller?",
+    "Start at maximum width and record the current area. Any narrower pair retaining the shorter wall has at most its height and less width, so discard that wall. On a tie either wall can go. Measure width as the index difference, without adding one.",
+    "class Solution {\npublic:\n    int maxArea(vector<int>& h) {\n        int l = 0, r = h.size() - 1, best = 0;\n        while (l < r) {\n            best = max(best, (r - l) * min(h[l], h[r]));\n            if (h[l] <= h[r])\n                ++l;\n            else\n                --r;\n        }\n        return best;\n    }\n};",
+    "O(n) time and O(1) extra space.",
+    "Chhoti deewar rok rahi hai, usi taraf se andar badho.",
+    "How would the proof change for unevenly spaced lines with sorted coordinates?",
+    [
+      "Input [1,4,2,3]",
+      "Indices 0 and 3 give 3 × 1 = 3.",
+      "Move left to 1. Area becomes 2 × 3 = 6.",
+      "Move right to 2. Area is 2. Output 6."
+    ],
+    "Two-pointer elimination"
+  ],
+  "15": [
+    "Return all distinct value triples summing to zero. Use three different indices in an array of up to 3000 integers.",
+    "Try every index triple and deduplicate matches in a set. Even without matches the scan is cubic.",
+    "Fix the smallest value. Which end of a sorted pair can raise its sum?",
+    "Sort and anchor each distinct first value. If the sum is negative, even the largest partner fails for this left value, so advance left. Apply the opposite rule for positive sums. After a hit skip equal left values since their required partner is fixed. Skip repeated anchors only across iterations.",
+    "class Solution {\npublic:\n    vector<vector<int>> threeSum(vector<int>& a) {\n        sort(a.begin(), a.end());\n        vector<vector<int>> out;\n        int n = a.size();\n        for (int i = 0; i + 2 < n; ++i) {\n            if (i && a[i] == a[i - 1])\n                continue;\n            int l = i + 1, r = n - 1;\n            while (l < r) {\n                int s = a[i] + a[l] + a[r];\n                if (s < 0)\n                    ++l;\n                else if (s > 0)\n                    --r;\n                else {\n                    out.push_back({a[i], a[l], a[r]});\n                    int x = a[l];\n                    while (l < r && a[l] == x)\n                        ++l;\n                }\n            }\n        }\n        return out;\n    }\n};",
+    "O(n²) time, O(log n) sort stack excluding output.",
+    "Pehla number fix karo, phir baaki do ka sum uska ulta hona chahiye.",
+    "How would you count index triples including duplicates?",
+    [
+      "Input [-1,0,1,2,-1]",
+      "Sort to [-1,-1,0,1,2].",
+      "Anchor -1 pairs with (-1,2), then (0,1).",
+      "Skip the second -1 anchor. Output [[-1,-1,2],[-1,0,1]]."
+    ],
+    "Sorted two pointers"
+  ],
+  "16": [
+    "Choose three distinct indices whose sum is closest to target. Return the sum. At least three numbers and a unique best sum are guaranteed.",
+    "Enumerate all triples and track the smallest absolute error. The third loop makes this cubic.",
+    "After sorting, which pointer can improve a sum below target?",
+    "Fix each first index and start the other two at opposite ends of its suffix. Below target, reducing the right value can only worsen the error for this left index, so advance left. Reverse the logic above target. Record the candidate before moving and seed with a real triple.",
+    "class Solution {\npublic:\n    int threeSumClosest(vector<int>& a, int target) {\n        sort(a.begin(), a.end());\n        int best = a[0] + a[1] + a[2], n = a.size();\n        for (int i = 0; i + 2 < n; ++i) {\n            int l = i + 1, r = n - 1;\n            while (l < r) {\n                int s = a[i] + a[l] + a[r];\n                if (abs(s - target) < abs(best - target))\n                    best = s;\n                if (s == target)\n                    return s;\n                if (s < target)\n                    ++l;\n                else\n                    --r;\n            }\n        }\n        return best;\n    }\n};",
+    "O(n²) time and O(log n) sort stack.",
+    "Target se kitni door ho, har baar pointer badalne se pehle dekh lo.",
+    "How would you break equal errors in favor of the smaller sum?",
+    [
+      "Input [-1,2,1,-4], target 1",
+      "Sort to [-4,-1,1,2]. Anchor -4 gives -3 then -1.",
+      "Anchor -1 gives 2, just one away.",
+      "Output 2."
+    ],
+    "Closest pair with fixed anchor"
+  ],
+  "18": [
+    "List unique quadruplets summing to target using four distinct positions. Up to 200 numbers may each have magnitude 10⁹.",
+    "Four nested loops test O(n⁴) choices and generate duplicate value tuples.",
+    "Sort, fix two positions and solve the remaining pair in one scan.",
+    "Skip equal choices at the same loop depth only, preserving repeated values within a tuple. For fixed anchors a low sum rules out the current left value even with the largest right partner. A high sum rules out the right value. Skip repeated left matches and widen before adding to avoid overflow.",
+    "class Solution {\npublic:\n    vector<vector<int>> fourSum(vector<int>& a, int target) {\n        sort(a.begin(), a.end());\n        vector<vector<int>> out;\n        int n = a.size();\n        for (int i = 0; i + 3 < n; ++i) {\n            if (i && a[i] == a[i - 1])\n                continue;\n            for (int j = i + 1; j + 2 < n; ++j) {\n                if (j > i + 1 && a[j] == a[j - 1])\n                    continue;\n                int l = j + 1, r = n - 1;\n                while (l < r) {\n                    long long s = 0LL + a[i] + a[j] + a[l] + a[r];\n                    if (s < target)\n                        ++l;\n                    else if (s > target)\n                        --r;\n                    else {\n                        out.push_back({a[i], a[j], a[l], a[r]});\n                        int x = a[l];\n                        while (l < r && a[l] == x)\n                            ++l;\n                    }\n                }\n            }\n        }\n        return out;\n    }\n};",
+    "O(n³) time, O(log n) sort stack excluding output.",
+    "Ek hi level par duplicate chhodo, doosre anchor ko pehle ke barabar hone do.",
+    "How would you generalize the anchor loops to k numbers?",
+    [
+      "Input [2,2,2,2,2], target 8",
+      "Fix indices 0 and 1. The remaining pair needs 4.",
+      "Indices 2 and 4 match. Skip the repeated 2s.",
+      "Output [[2,2,2,2]]."
+    ],
+    "Two anchors and two pointers"
+  ],
+  "42": [
+    "Find total rainwater held above unit-width bars of nonnegative heights. Water escapes over either outer edge.",
+    "Scan both directions for the tallest walls at every bar. Overlapping searches take quadratic time.",
+    "A known wall on the far side only needs to be tall enough.",
+    "Maintain the highest wall seen from each end. If the left maximum is smaller, the right wall already supports water up to that level, so the left depth is final. Otherwise settle the right bar. Update maxima before subtracting heights to avoid negative depths.",
+    "class Solution {\npublic:\n    int trap(vector<int>& h) {\n        int l = 0, r = int(h.size()) - 1, left = 0, right = 0, water = 0;\n        while (l <= r) {\n            left = max(left, h[l]);\n            right = max(right, h[r]);\n            if (left <= right)\n                water += left - h[l++];\n            else\n                water += right - h[r--];\n        }\n        return water;\n    }\n};",
+    "O(n) time and O(1) extra space.",
+    "Jis taraf ki sabse unchi deewar chhoti hai, udhar ka paani ab gin lo.",
+    "How would you compute the volume if every bar had a different width?",
+    [
+      "Input [3,0,2,0,4]",
+      "Outer walls 3 and 4 set the left level to 3.",
+      "Interior bars contribute 3, 1 and 3 units.",
+      "The end bars contribute zero. Output 7."
+    ],
+    "Two running maxima"
+  ],
+  "75": [
+    "Group an array of 0s, 1s and 2s in ascending order in place. Aim for one pass without a sorting library.",
+    "Comparison sorting uses O(n log n) time despite only three possible keys.",
+    "Keep a middle region whose colors are still unknown.",
+    "Before lo are zeros, from lo to i are ones excluding i, and past hi are twos. Each swap removes one unknown. A zero brings back a known one or itself. A two brings back an unchecked value, so keep i still after that swap.",
+    "class Solution {\npublic:\n    void sortColors(vector<int>& a) {\n        int lo = 0, i = 0, hi = int(a.size()) - 1;\n        while (i <= hi) {\n            if (a[i] == 0)\n                swap(a[i++], a[lo++]);\n            else if (a[i] == 2)\n                swap(a[i], a[hi--]);\n            else\n                ++i;\n        }\n    }\n};",
+    "O(n) time and O(1) extra space.",
+    "Do ko peeche bhejne ke baad jo rang aaya hai, use bhi jaancho.",
+    "How would you preserve the order of records sharing a color?",
+    [
+      "Input [2,0,1,0]",
+      "Swap 2 with the last 0 to get [0,0,1,2].",
+      "Recheck index 0, accept both zeros, then the one.",
+      "Output [0,0,1,2]."
+    ],
+    "Dutch national flag"
+  ],
+  "80": [
+    "Compact a sorted array in place so each value occurs at most twice. Return the valid prefix length and preserve order.",
+    "Erase each third copy individually. Repeatedly shifting the suffix can cost quadratic time.",
+    "Compare the incoming number with the second-last accepted number.",
+    "The first w slots always hold the legal prefix. Sorted order means a matching value two accepted positions back implies two copies already exist. Otherwise append at w. Compare against the written prefix because skipping a value separates read and write positions.",
+    "class Solution {\npublic:\n    int removeDuplicates(vector<int>& a) {\n        int w = 0;\n        for (int x : a) {\n            if (w < 2 || a[w - 2] != x)\n                a[w++] = x;\n        }\n        return w;\n    }\n};",
+    "O(n) time and O(1) extra space.",
+    "Jo numbers rakh liye hain, unmein do jagah peechhe dekho.",
+    "How would you support any nonnegative copy limit k?",
+    [
+      "Input [1,1,1,2,2]",
+      "Accept two ones, so w = 2.",
+      "Skip the third 1 because a[0] is 1.",
+      "Write both twos. Output 4 with prefix [1,1,2,2]."
+    ],
+    "Read and write pointers"
+  ],
+  "438": [
+    "Return every zero-based start in s where a substring rearranges to p. Both strings contain lowercase English letters and overlaps count.",
+    "Sort each length-m slice and compare with sorted p. Repeated sorting costs O(nm log m).",
+    "When the window slides, only two counts can change.",
+    "Keep separate counts for p and the last m characters of s. Add the incoming letter and remove the one m positions back. Matching all 26 counts proves a permutation, including repeated letters. Record the start index and keep sliding by one to retain overlaps.",
+    "class Solution {\npublic:\n    vector<int> findAnagrams(string s, string p) {\n        array<int, 26> want{}, have{};\n        vector<int> ans;\n        int m = p.size();\n        for (char c : p)\n            ++want[c - 'a'];\n        for (int i = 0; i < int(s.size()); ++i) {\n            ++have[s[i] - 'a'];\n            if (i >= m)\n                --have[s[i - m] - 'a'];\n            if (have == want)\n                ans.push_back(i - m + 1);\n        }\n        return ans;\n    }\n};",
+    "O(n+m) time for a fixed alphabet and O(1) space besides results.",
+    "Naya akshar jodo aur jo khidki se nikla uski ginti ghatao.",
+    "How could you avoid comparing full tables for a large alphabet?",
+    [
+      "Input s = 'abab', p = 'ab'",
+      "Window 'ab' has one of each at start 0.",
+      "Slide to 'ba' and then 'ab'. Both counts still match.",
+      "Output [0,1,2]."
+    ],
+    "Fixed frequency window"
+  ],
+  "1004": [
+    "Find the longest run of ones possible by flipping at most k zeros in a binary array. You may use fewer flips.",
+    "Extend from every starting position until a (k+1)th zero appears. All ones force quadratic work.",
+    "A window costs exactly its number of zeros.",
+    "Add one bit at a time and move left until the zero count fits the budget. Every discarded start was already too expensive and extending cannot rescue it. The remaining window is the longest valid one ending here. Shrink past any leading ones as well as the excess zero.",
+    "class Solution {\npublic:\n    int longestOnes(vector<int>& a, int k) {\n        int l = 0, zeros = 0, best = 0;\n        for (int r = 0; r < int(a.size()); ++r) {\n            zeros += a[r] == 0;\n            while (zeros > k)\n                zeros -= a[l++] == 0;\n            best = max(best, r - l + 1);\n        }\n        return best;\n    }\n};",
+    "O(n) time and O(1) extra space.",
+    "Budget toot gaya toh baayein se pehla zero nikalne tak badho.",
+    "How would you handle a different nonnegative flip cost at each zero?",
+    [
+      "Input [1,0,1,0,1,1], k = 1",
+      "The first three bits fit with one flip.",
+      "At index 3 drop indices 0 and 1, leaving [1,0].",
+      "Extend through index 5. Output 4."
+    ],
+    "Sliding window with a budget"
+  ]
+}

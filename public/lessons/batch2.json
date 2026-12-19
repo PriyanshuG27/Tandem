@@ -1,0 +1,1250 @@
+{
+  "2": [
+    "Add two nonnegative integers stored as reversed decimal digit lists. Return reversed digits.",
+    "Converting to fixed-width integers risks overflow on long lists.",
+    "The heads already represent units.",
+    "Each column contributes its remainder modulo ten and passes the quotient onward. Treat missing digits as zero and process any last carry.",
+    "class Solution {\npublic:\n    ListNode* addTwoNumbers(ListNode* a, ListNode* b) {\n        ListNode d(0);\n        auto p = &d;\n        int c = 0;\n        while (a || b || c) {\n            if (a)\n                c += a->val, a = a->next;\n            if (b)\n                c += b->val, b = b->next;\n            p = p->next = new ListNode(c % 10);\n            c /= 10;\n        }\n        return d.next;\n    }\n};",
+    "O(m+n) time, O(1) extra excluding output",
+    "Ikai se shuru karo, carry mat bhoolna.",
+    "What changes for base b?",
+    [
+      "9,9 plus 1",
+      "write 0 twice with carry 1",
+      "0,0,1"
+    ],
+    "Carry propagation"
+  ],
+  "17": [
+    "List all letter strings matching digits 2 through 9 on a phone keypad, one letter per digit. Return no strings for empty input.",
+    "Generating all alphabet strings then filtering explores 26 choices per position.",
+    "Branch only on letters of the current key.",
+    "Each prefix extends independently by exactly the mapped choices, covering the Cartesian product once. Keys 7 and 9 have four letters. Handle empty input before recursion.",
+    "class Solution {\npublic:\n    vector<string> letterCombinations(string d) {\n        vector<string> r;\n        if (d.empty())\n            return r;\n        string k[] = {\"abc\", \"def\",  \"ghi\", \"jkl\",\n                      \"mno\", \"pqrs\", \"tuv\", \"wxyz\"},\n               p = d;\n        auto go = [&](auto&& self, int i) -> void {\n            if (i == d.size()) {\n                r.push_back(p);\n                return;\n            }\n            for (char c : k[d[i] - '2']) {\n                p[i] = c;\n                self(self, i + 1);\n            }\n        };\n        go(go, 0);\n        return r;\n    }\n};",
+    "O(nP) time for P nonempty outputs, O(n) extra",
+    "Har digit ke apne letters hi try karo.",
+    "How would a dictionary trie prune branches?",
+    [
+      "23",
+      "a extends to ad,ae,af",
+      "ad,ae,af,bd,be,bf,cd,ce,cf"
+    ],
+    "Keypad product"
+  ],
+  "22": [
+    "Generate every well-formed parentheses string with n positive pairs.",
+    "Filtering all length-2n binary strings tests many impossible prefixes.",
+    "Never close more pairs than have opened.",
+    "Open while below n and close only with unmatched opens. Every prefix can then be completed. Once n closes appear, all n opens must already be present. Undo each append.",
+    "class Solution {\npublic:\n    vector<string> generateParenthesis(int n) {\n        vector<string> r;\n        string p;\n        auto go = [&](auto&& self, int a, int b) -> void {\n            if (b == n) {\n                r.push_back(p);\n                return;\n            }\n            if (a < n) {\n                p += '(';\n                self(self, a + 1, b);\n                p.pop_back();\n            }\n            if (b < a) {\n                p += ')';\n                self(self, a, b + 1);\n                p.pop_back();\n            }\n        };\n        go(go, 0, 0);\n        return r;\n    }\n};",
+    "O(n Cn) time for Catalan count Cn, O(n) extra",
+    "Close tabhi lagao jab open bacha ho.",
+    "How would you cap nesting depth?",
+    [
+      "n=2",
+      "after ( choose ( or )",
+      "(()),()()"
+    ],
+    "Balanced prefix generation"
+  ],
+  "23": [
+    "Merge k sorted linked lists, possibly empty, into one sorted list.",
+    "Repeatedly scanning all heads costs O(Nk) for N nodes.",
+    "Keep only active heads in a min-heap.",
+    "Each remaining list is bounded below by its head so the minimum head is safe. Append it and enqueue its successor. Skip null heads and compare values, not addresses.",
+    "class Solution {\npublic:\n    ListNode* mergeKLists(vector<ListNode*>& a) {\n        auto cmp = [](ListNode* x, ListNode* y) { return x->val > y->val; };\n        priority_queue<ListNode*, vector<ListNode*>, decltype(cmp)> q(cmp);\n        for (auto p : a)\n            if (p)\n                q.push(p);\n        ListNode d(0);\n        auto t = &d;\n        while (q.size()) {\n            auto p = q.top();\n            q.pop();\n            if (p->next)\n                q.push(p->next);\n            t = t->next = p;\n        }\n        return d.next;\n    }\n};",
+    "O(k+N log(k+1)) time, O(k) extra",
+    "Har list ka sirf pehla bacha node dekho.",
+    "What would pairwise merging cost?",
+    [
+      "1,5 and 2,4",
+      "take 1 then compare 5 and 2",
+      "1,2,4,5"
+    ],
+    "K-way merge"
+  ],
+  "24": [
+    "Swap consecutive pairs of nodes without changing values. Leave a lone tail intact.",
+    "Buffering all node pointers uses linear space.",
+    "Track the node just before each pair.",
+    "Point the first node past the pair, then link the second before it. Advance to the old first, now the pair tail. Check both nodes exist.",
+    "class Solution {\npublic:\n    ListNode* swapPairs(ListNode* h) {\n        ListNode d(0, h);\n        auto p = &d;\n        while (p->next && p->next->next) {\n            auto a = p->next, b = a->next;\n            a->next = b->next;\n            b->next = a;\n            p->next = b;\n            b->next = a;\n            p = a;\n        }\n        return d.next;\n    }\n};",
+    "O(n) time, O(1) space",
+    "Pehla ab doosra hai, wahin se aage badho.",
+    "Can recursion preserve constant stack space?",
+    [
+      "1,2,3",
+      "link 1 to 3",
+      "2,1,3"
+    ],
+    "Dummy predecessor"
+  ],
+  "25": [
+    "Reverse every complete block of k positive-count nodes by links only. Leave the short suffix unchanged.",
+    "Stacking each block uses O(k) extra space.",
+    "Locate the kth node before touching links.",
+    "Save the successor as a fixed stop and initial previous node so the new tail connects automatically. Resume from the old first node. Never reverse a partial group.",
+    "class Solution {\npublic:\n    ListNode* reverseKGroup(ListNode* h, int k) {\n        ListNode d(0, h);\n        auto p = &d;\n        while (true) {\n            auto e = p;\n            for (int i = 0; i < k && e; i++)\n                e = e->next;\n            if (!e)\n                return d.next;\n            auto stop = e->next, r = stop, a = p->next, t = a;\n            while (a != stop) {\n                auto b = a->next;\n                a->next = r;\n                r = a;\n                a = b;\n            }\n            p->next = r;\n            p = t;\n        }\n    }\n};",
+    "O(n) time, O(1) space",
+    "Pehle k gin lo, tabhi links palto.",
+    "How would alternating blocks change the loop?",
+    [
+      "1,2,3,4,5 k=2",
+      "2,1,4,3 then one left",
+      "2,1,4,3,5"
+    ],
+    "Bounded reversal"
+  ],
+  "31": [
+    "Transform a nonempty array in place to its next lexicographic permutation, wrapping to smallest.",
+    "Generating all permutations is factorial.",
+    "Find the longest nonincreasing suffix.",
+    "That suffix is maximal. Raise its pivot by swapping with the rightmost strictly greater element then reverse the suffix for minimal order. Without a pivot reverse everything.",
+    "class Solution {\npublic:\n    void nextPermutation(vector<int>& a) {\n        int n = a.size(), i = n - 2;\n        while (i >= 0 && a[i] >= a[i + 1])\n            i--;\n        if (i >= 0) {\n            int j = n - 1;\n            while (a[j] <= a[i])\n                j--;\n            swap(a[i], a[j]);\n        }\n        reverse(a.begin() + i + 1, a.end());\n    }\n};",
+    "O(n) time, O(1) space",
+    "Right se pehla chadhav pakdo, bas thoda bada karo.",
+    "How would you find the predecessor?",
+    [
+      "1,3,2",
+      "swap 1 with 2 giving 2,3,1",
+      "2,1,3"
+    ],
+    "Lexicographic successor"
+  ],
+  "36": [
+    "Validate filled digits of a partial 9 by 9 Sudoku for row, column and 3 by 3 box uniqueness. Dots are blanks.",
+    "Rescanning three units per digit repeats comparisons.",
+    "Assign each digit one bit.",
+    "Box index is three times the row band plus column band. A bit already present in any corresponding mask proves conflict. Skip blanks before shifting. Validity alone does not guarantee solvability.",
+    "class Solution {\npublic:\n    bool isValidSudoku(vector<vector<char>>& a) {\n        int r[9] = {}, c[9] = {}, b[9] = {};\n        for (int i = 0; i < 9; i++)\n            for (int j = 0; j < 9; j++)\n                if (a[i][j] != '.') {\n                    int k = i / 3 * 3 + j / 3, v = 1 << (a[i][j] - '1');\n                    if ((r[i] | c[j] | b[k]) & v)\n                        return false;\n                    r[i] |= v;\n                    c[j] |= v;\n                    b[k] |= v;\n                }\n        return true;\n    }\n};",
+    "81 cells, O(1) time and space for fixed board",
+    "Row, column aur dabbe mein pehle se digit toh nahi dekho.",
+    "How would you list conflicting cells?",
+    [
+      "blank grid except 5 at (0,0) and (1,1)",
+      "both use box 0",
+      "false"
+    ],
+    "Sudoku occupancy masks"
+  ],
+  "37": [
+    "Fill dots in a uniquely solvable 9 by 9 Sudoku in place, using each digit once per row, column and box.",
+    "Testing complete fillings explores nine choices per blank even after conflicts.",
+    "Record occupied digit bits before searching.",
+    "Try only bits absent from all three masks. A failed branch restores masks and dot. Return immediately on successful completion so unwinding preserves the answer. Never overwrite clues.",
+    "class Solution {\npublic:\n    void solveSudoku(vector<vector<char>>& a) {\n        int r[9] = {}, c[9] = {}, b[9] = {};\n        vector<int> p;\n        for (int i = 0; i < 9; i++)\n            for (int j = 0; j < 9; j++) {\n                if (a[i][j] == '.') {\n                    p.push_back(i * 9 + j);\n                    continue;\n                }\n                int v = 1 << (a[i][j] - '1');\n                r[i] |= v;\n                c[j] |= v;\n                b[i / 3 * 3 + j / 3] |= v;\n            }\n        auto go = [&](auto&& self, int t) -> bool {\n            if (t == p.size())\n                return true;\n            int i = p[t] / 9, j = p[t] % 9, k = i / 3 * 3 + j / 3;\n            for (int d = 0; d < 9; d++) {\n                int v = 1 << d;\n                if ((r[i] | c[j] | b[k]) & v)\n                    continue;\n                r[i] |= v;\n                c[j] |= v;\n                b[k] |= v;\n                a[i][j] = '1' + d;\n                if (self(self, t + 1))\n                    return true;\n                r[i] ^= v;\n                c[j] ^= v;\n                b[k] ^= v;\n                a[i][j] = '.';\n            }\n            return false;\n        };\n        go(go, 0);\n    }\n};",
+    "O(9^E) worst time for E blanks, O(E+1) extra",
+    "Jo digit teenon jagah free ho wahi lagao, galat ho toh undo karo.",
+    "How could choosing the most constrained cell first help?",
+    [
+      "53467891./672195348/198342567/859761423/426853791/713924856/961537284/287419635/345286179",
+      "first row lacks 2 and last column permits 2",
+      "first row 534678912, others unchanged"
+    ],
+    "Constraint backtracking"
+  ],
+  "40": [
+    "List unique combinations of positive candidates summing to target. Each occurrence can be used once.",
+    "Testing all subsets repeats equivalent sums for duplicates.",
+    "Skip equal siblings and stop at values above the remainder.",
+    "Sorted order makes every later choice too large once one exceeds the remaining sum. Advance past each selected index, allowing equal values deeper but never reusing one occurrence.",
+    "class Solution {\npublic:\n    vector<vector<int>> combinationSum2(vector<int>& a, int t) {\n        sort(a.begin(), a.end());\n        vector<vector<int>> r;\n        vector<int> p;\n        auto go = [&](auto&& self, int s, int d) -> void {\n            if (!d) {\n                r.push_back(p);\n                return;\n            }\n            for (int i = s; i < a.size() && a[i] <= d; i++) {\n                if (i > s && a[i] == a[i - 1])\n                    continue;\n                p.push_back(a[i]);\n                self(self, i + 1, d - a[i]);\n                p.pop_back();\n            }\n        };\n        go(go, 0, t);\n        return r;\n    }\n};",
+    "O(n 2^n) worst time, O(n) extra",
+    "Same level pe duplicate chhodo, pick ke baad aage badho.",
+    "What changes if reuse is unlimited?",
+    [
+      "1,1,2,3 target 3",
+      "first 1 pairs with 2, skip sibling 1",
+      "[1,2],[3]"
+    ],
+    "Sorted sum backtracking"
+  ],
+  "41": [
+    "Find the smallest absent positive integer in an unsorted array in linear time with constant extra space.",
+    "A presence set consumes linear space.",
+    "Only 1 through n need homes.",
+    "Swap each eligible value v into slot v-1 until blocked. Every swap fixes a new home. Stop on duplicates to avoid loops. First mismatch gives the gap, otherwise n+1.",
+    "class Solution {\npublic:\n    int firstMissingPositive(vector<int>& a) {\n        int n = a.size();\n        for (int i = 0; i < n; i++)\n            while (a[i] > 0 && a[i] <= n && a[a[i] - 1] != a[i])\n                swap(a[i], a[a[i] - 1]);\n        for (int i = 0; i < n; i++)\n            if (a[i] != i + 1)\n                return i + 1;\n        return n + 1;\n    }\n};",
+    "O(n) time, O(1) space",
+    "Har valid number ko uske ghar bhejo.",
+    "How would immutable input change the tradeoff?",
+    [
+      "3,4,-1,1",
+      "placed 1,-1,3,4",
+      "2"
+    ],
+    "Cyclic placement"
+  ],
+  "47": [
+    "Return all distinct full permutations of a nonempty integer array with possible repeats.",
+    "Permuting labeled indices repeats identical value sequences factorially.",
+    "Begin at the smallest arrangement.",
+    "Sort then emit before each strict lexicographic successor. The successor raises the rightmost possible pivot minimally and reverses its suffix, so equal copies create no duplicate steps. Stop on wrap.",
+    "class Solution {\npublic:\n    vector<vector<int>> permuteUnique(vector<int>& a) {\n        sort(a.begin(), a.end());\n        vector<vector<int>> r;\n        do {\n            r.push_back(a);\n        } while (next_permutation(a.begin(), a.end()));\n        return r;\n    }\n};",
+    "O(n log n+nU) time for U outputs, O(log n) sort stack",
+    "Sorted se shuru karo, har baar agla bada order lo.",
+    "How would you implement the successor yourself?",
+    [
+      "2,1,1",
+      "sort 112 then advance to 121",
+      "112,121,211"
+    ],
+    "Lexicographic enumeration"
+  ],
+  "48": [
+    "Rotate an n by n image 90 degrees clockwise in place.",
+    "A second grid needs quadratic storage.",
+    "Swap coordinates then reverse columns within each row.",
+    "Transpose sends (i,j) to (j,i). Row reversal then gives (j,n-1-i). Visit only one triangle or swaps cancel.",
+    "class Solution {\npublic:\n    void rotate(vector<vector<int>>& a) {\n        for (int i = 0; i < a.size(); i++)\n            for (int j = 0; j < i; j++)\n                swap(a[i][j], a[j][i]);\n        for (auto& r : a)\n            reverse(r.begin(), r.end());\n    }\n};",
+    "O(n²) time, O(1) space",
+    "Diagonal pe palto phir har row ulto.",
+    "What gives counterclockwise rotation?",
+    [
+      "12/34",
+      "transpose 13/24",
+      "31/42"
+    ],
+    "Transpose and reflect"
+  ],
+  "51": [
+    "Return every arrangement of n nonattacking queens on an n by n board using Q and dots.",
+    "Enumerating arbitrary n-square selections includes many row conflicts.",
+    "Place one queen per row and track diagonal identities.",
+    "Columns, row plus column and shifted row minus column uniquely identify attack lines. Reject occupied lines before descending. Undo all three marks and the board cell for siblings.",
+    "class Solution {\npublic:\n    vector<vector<string>> solveNQueens(int n) {\n        vector<vector<string>> r;\n        vector<string> a(n, string(n, '.'));\n        vector<int> c(n), d(2 * n), e(2 * n);\n        auto go = [&](auto&& self, int i) -> void {\n            if (i == n) {\n                r.push_back(a);\n                return;\n            }\n            for (int j = 0; j < n; j++) {\n                int x = i + j, y = i - j + n;\n                if (c[j] || d[x] || e[y])\n                    continue;\n                c[j] = d[x] = e[y] = 1;\n                a[i][j] = 'Q';\n                self(self, i + 1);\n                a[i][j] = '.';\n                c[j] = d[x] = e[y] = 0;\n            }\n        };\n        go(go, 0);\n        return r;\n    }\n};",
+    "O(n n!+S n²) time upper bound for S solutions, O(n²) extra",
+    "Har row mein ek queen, dono diagonal check karo.",
+    "How could reflection symmetry speed counting?",
+    [
+      "n=4 zero-based columns",
+      "start 1,3 then 0,2",
+      "two solutions 1302 and 2031"
+    ],
+    "Queen diagonals"
+  ],
+  "54": [
+    "Read a nonempty rectangular matrix clockwise in spiral order starting at top left.",
+    "Simulating turns with visited cells costs O(mn) extra.",
+    "Track four inclusive edges.",
+    "Consume top and right then bottom and left, moving each boundary inward. Recheck before reverse passes so a single remaining row or column is emitted once.",
+    "class Solution {\npublic:\n    vector<int> spiralOrder(vector<vector<int>>& a) {\n        int t = 0, b = a.size() - 1, l = 0, r = a[0].size() - 1;\n        vector<int> v;\n        while (t <= b && l <= r) {\n            for (int j = l; j <= r; j++)\n                v.push_back(a[t][j]);\n            t++;\n            for (int i = t; i <= b; i++)\n                v.push_back(a[i][r]);\n            r--;\n            if (t <= b) {\n                for (int j = r; j >= l; j--)\n                    v.push_back(a[b][j]);\n                b--;\n            }\n            if (l <= r) {\n                for (int i = b; i >= t; i--)\n                    v.push_back(a[i][l]);\n                l++;\n            }\n        }\n        return v;\n    }\n};",
+    "O(mn) time, O(1) extra",
+    "Ek chakkar ke baad chaaron kinare andar lao.",
+    "How would you start at bottom right?",
+    [
+      "123/456",
+      "top 123 then right 6",
+      "1,2,3,6,5,4"
+    ],
+    "Shrinking boundaries"
+  ],
+  "59": [
+    "Fill an n by n square clockwise from top left with 1 through n squared for positive n.",
+    "A separate visited grid duplicates quadratic storage.",
+    "Unfilled cells are already zero.",
+    "Move right, down, left and up cyclically. A wall or filled neighbor signals a clockwise turn along the next free edge. Check bounds before indexing.",
+    "class Solution {\npublic:\n    vector<vector<int>> generateMatrix(int n) {\n        vector<vector<int>> a(n, vector<int>(n));\n        int i = 0, j = 0, d = 0, v[] = {0, 1, 0, -1, 0};\n        for (int k = 1; k <= n * n; k++) {\n            a[i][j] = k;\n            int x = i + v[d], y = j + v[d + 1];\n            if (x < 0 || x >= n || y < 0 || y >= n || a[x][y])\n                d = (d + 1) % 4;\n            i += v[d];\n            j += v[d + 1];\n        }\n        return a;\n    }\n};",
+    "O(n²) time, O(1) extra",
+    "Aage jagah band ho toh right mud jao.",
+    "How would rectangular dimensions change termination?",
+    [
+      "n=3",
+      "outer ring takes 1 through 8",
+      "123/894/765"
+    ],
+    "Direction simulation"
+  ],
+  "71": [
+    "Canonicalize an absolute Unix path, collapsing slashes, current directory and parent references without climbing above root.",
+    "Repeated substring erasures shift long suffixes.",
+    "Interpret whole components only.",
+    "Push real names and pop one for a parent when possible. Ignore empty parts and single dots. Three dots are a name. Return slash for an empty stack.",
+    "class Solution {\npublic:\n    string simplifyPath(string path) {\n        stringstream in(path);\n        string s, r;\n        vector<string> a;\n        while (getline(in, s, '/')) {\n            if (s == \"..\") {\n                if (a.size())\n                    a.pop_back();\n            } else if (s != \"\" && s != \".\")\n                a.push_back(s);\n        }\n        for (auto& t : a)\n            r += \"/\" + t;\n        return r.empty() ? \"/\" : r;\n    }\n};",
+    "O(n) time and space",
+    "Do dot pe ek naam hatao, root pe ruk jao.",
+    "How would relative paths differ?",
+    [
+      "/a//b/../c/",
+      "parent removes b",
+      "/a/c"
+    ],
+    "Component stack"
+  ],
+  "73": [
+    "In a nonempty matrix zero every row and column containing an original zero, in place.",
+    "Separate marker arrays need O(m+n) space.",
+    "Reserve the first row and column for flags.",
+    "Save their original zero status separately since the corner is shared. Mark from interior zeros then clear interiors using flags. Clear borders last to avoid cascading.",
+    "class Solution {\npublic:\n    void setZeroes(vector<vector<int>>& a) {\n        int m = a.size(), n = a[0].size();\n        bool r = false, c = false;\n        for (int j = 0; j < n; j++)\n            r |= !a[0][j];\n        for (auto& v : a)\n            c |= !v[0];\n        for (int i = 1; i < m; i++)\n            for (int j = 1; j < n; j++)\n                if (!a[i][j])\n                    a[i][0] = a[0][j] = 0;\n        for (int i = 1; i < m; i++)\n            for (int j = 1; j < n; j++)\n                if (!a[i][0] || !a[0][j])\n                    a[i][j] = 0;\n        if (r)\n            fill(a[0].begin(), a[0].end(), 0);\n        if (c)\n            for (auto& v : a)\n                v[0] = 0;\n    }\n};",
+    "O(mn) time, O(1) space",
+    "Pehli row aur column ko yaad rakhne ke liye use karo.",
+    "Can one external flag suffice?",
+    [
+      "123/405/789",
+      "mark top middle and middle left",
+      "103/000/709"
+    ],
+    "Embedded markers"
+  ],
+  "74": [
+    "Find a target in a nonempty row-sorted matrix where each row starts above the previous row's last value.",
+    "Copying into one vector takes linear time and space.",
+    "Convert a flat index by division and remainder.",
+    "Row boundaries preserve global order, so ordinary binary search discards half each time. Use column count as the stride, especially for nonsquare inputs.",
+    "class Solution {\npublic:\n    bool searchMatrix(vector<vector<int>>& a, int t) {\n        int n = a[0].size(), l = 0, r = a.size() * n - 1;\n        while (l <= r) {\n            int m = (l + r) / 2, v = a[m / n][m % n];\n            if (v == t)\n                return true;\n            if (v < t)\n                l = m + 1;\n            else\n                r = m - 1;\n        }\n        return false;\n    }\n};",
+    "O(log(mn+1)) time, O(1) space",
+    "Index ko columns se divide karo, row mil jayegi.",
+    "What if row ranges overlap?",
+    [
+      "1,3,5/7,9,11 target 9",
+      "index 2 gives 5 then 4 gives 9",
+      "true"
+    ],
+    "Virtual flattening"
+  ],
+  "76": [
+    "Find the shortest substring covering every letter of nonempty t with multiplicity and case preserved. Return empty if absent.",
+    "Checking all substrings takes at least quadratic time.",
+    "Track missing copies, not distinct letters.",
+    "Subtract incoming letters from deficits. Only positive old deficits fill a need. While covered record the window and shrink until a deficit becomes positive. Negative counts mean surplus.",
+    "class Solution {\npublic:\n    string minWindow(string s, string t) {\n        int f[128] = {}, need = t.size(), l = 0, p = 0, b = INT_MAX;\n        for (char c : t)\n            f[(int)c]++;\n        for (int i = 0; i < s.size(); i++) {\n            if (f[(int)s[i]]-- > 0)\n                need--;\n            while (!need) {\n                if (i - l + 1 < b)\n                    b = i - l + 1, p = l;\n                if (++f[(int)s[l++]] > 0)\n                    need++;\n            }\n        }\n        return b == INT_MAX ? \"\" : s.substr(p, b);\n    }\n};",
+    "O(m+n) time, O(1) alphabet space",
+    "Extra copies chalengi, zaroori copy gayi toh ruk jao.",
+    "How would you return all shortest windows?",
+    [
+      "BAACB target AAB",
+      "BAA covers, dropping B loses coverage",
+      "BAA"
+    ],
+    "Deficit window"
+  ],
+  "77": [
+    "List all size-k subsets of integers 1 through n with 1 ≤ k ≤ n.",
+    "Enumerating every subset wastes work on wrong sizes.",
+    "Leave enough larger numbers for remaining slots.",
+    "Choose increasingly to avoid permutations. With d picks needed, the next choice cannot exceed n-d+1. Copy completed paths then undo each pick for siblings.",
+    "class Solution {\npublic:\n    vector<vector<int>> combine(int n, int k) {\n        vector<vector<int>> r;\n        vector<int> p;\n        auto go = [&](auto&& self, int s, int d) -> void {\n            if (!d) {\n                r.push_back(p);\n                return;\n            }\n            for (int i = s; i <= n - d + 1; i++) {\n                p.push_back(i);\n                self(self, i + 1, d - 1);\n                p.pop_back();\n            }\n        };\n        go(go, 1, k);\n        return r;\n    }\n};",
+    "O(k C(n,k)) time, O(k) extra",
+    "Agla number bada lo aur aage jagah bachao.",
+    "How would you generate combinations lazily?",
+    [
+      "n=3 k=2",
+      "start 1 permits 2 or 3, start 2 permits 3",
+      "12,13,23"
+    ],
+    "Increasing backtracking"
+  ],
+  "79": [
+    "Find a nonempty word in a letter grid using orthogonal steps with no cell reused in one path.",
+    "Enumerating full paths before checking letters wastes mismatched prefixes.",
+    "Temporarily mark the current cell unavailable.",
+    "Reject mismatches immediately. A matching cell extends through any valid neighbor. Mark only for the active path and restore even after success so the board stays intact. Check completion before stepping further.",
+    "class Solution {\npublic:\n    bool exist(vector<vector<char>>& a, string w) {\n        int m = a.size(), n = a[0].size();\n        auto go = [&](auto&& self, int i, int j, int k) -> bool {\n            if (i < 0 || j < 0 || i >= m || j >= n || a[i][j] != w[k])\n                return false;\n            if (k + 1 == w.size())\n                return true;\n            a[i][j] = '#';\n            bool b =\n                self(self, i + 1, j, k + 1) || self(self, i - 1, j, k + 1) ||\n                self(self, i, j + 1, k + 1) || self(self, i, j - 1, k + 1);\n            a[i][j] = w[k];\n            return b;\n        };\n        for (int i = 0; i < m; i++)\n            for (int j = 0; j < n; j++)\n                if (go(go, i, j, 0))\n                    return true;\n        return false;\n    }\n};",
+    "O(mn 3^L) time for length L, O(L) stack",
+    "Raaste mein cell mark karo, lautte waqt khol do.",
+    "How would a trie support multiple words?",
+    [
+      "AB/CD word ABD",
+      "A right to B then down to D",
+      "true"
+    ],
+    "Grid path backtracking"
+  ],
+  "81": [
+    "Test membership in a rotated nondecreasing array with duplicates.",
+    "A full scan always risks linear work even on distinct data.",
+    "Equal endpoints and middle can hide the rotation.",
+    "Check middle first. When all three match, discard both ends safely. Otherwise identify a sorted half and keep it only if its bounds include the target. Duplicate runs can force linear work.",
+    "class Solution {\npublic:\n    bool search(vector<int>& a, int t) {\n        int l = 0, r = int(a.size()) - 1;\n        while (l <= r) {\n            int m = (l + r) / 2;\n            if (a[m] == t)\n                return true;\n            if (a[l] == a[m] && a[m] == a[r])\n                l++, r--;\n            else if (a[l] <= a[m]) {\n                if (a[l] <= t && t < a[m])\n                    r = m - 1;\n                else\n                    l = m + 1;\n            } else if (a[m] < t && t <= a[r])\n                l = m + 1;\n            else\n                r = m - 1;\n        }\n        return false;\n    }\n};",
+    "O(log n) with decisive halves, O(n) worst, O(1) space",
+    "Teeno same ho toh dono kinare ghatao.",
+    "Can any algorithm guarantee logarithmic time here?",
+    [
+      "1,0,1,1,1 target 0",
+      "trim matching ends then keep left",
+      "true"
+    ],
+    "Rotated binary search"
+  ],
+  "84": [
+    "Find the largest rectangle beneath consecutive unit-width nonnegative histogram bars.",
+    "Expanding from each bar repeats quadratic work.",
+    "A shorter bar closes taller rectangles.",
+    "Pop when height drops. The new top bounds the left and current index excludes the right. Equal bars can wait for the earliest to span all ties. Flush at the end.",
+    "class Solution {\npublic:\n    int largestRectangleArea(vector<int>& h) {\n        stack<int> s;\n        int r = 0, n = h.size();\n        for (int i = 0; i <= n; i++) {\n            while (s.size() && (i == n || h[s.top()] > h[i])) {\n                int v = h[s.top()];\n                s.pop();\n                r = max(r, v * (i - 1 - (s.empty() ? -1 : s.top())));\n            }\n            s.push(i);\n        }\n        return r;\n    }\n};",
+    "O(n) time and space",
+    "Chhoti bar aayi toh badi ki width pakki.",
+    "How would variable widths change area?",
+    [
+      "2,1,5,6,2",
+      "at 2 pop 6 then 5 spanning two",
+      "10"
+    ],
+    "Increasing index stack"
+  ],
+  "85": [
+    "Find the largest all-one rectangle in a nonempty binary character matrix.",
+    "Checking every rectangle repeats area scans.",
+    "Treat each row as the bottom edge.",
+    "Build heights of consecutive ones, resetting zeros. Every rectangle ends on some row. Pop taller bars at each drop to measure widths between smaller boundaries. Flush each row with zero.",
+    "class Solution {\npublic:\n    int maximalRectangle(vector<vector<char>>& a) {\n        int n = a[0].size(), r = 0;\n        vector<int> h(n + 1);\n        for (auto& row : a) {\n            stack<int> s;\n            for (int i = 0; i <= n; i++) {\n                h[i] = i < n && row[i] == '1' ? h[i] + 1 : 0;\n                while (s.size() && h[s.top()] > h[i]) {\n                    int v = h[s.top()];\n                    s.pop();\n                    r = max(r, v * (i - 1 - (s.empty() ? -1 : s.top())));\n                }\n                s.push(i);\n            }\n        }\n        return r;\n    }\n};",
+    "O(mn) time, O(n) space",
+    "Har row pe upar ke lagataar ones gino.",
+    "How would you return corners?",
+    [
+      "101/111",
+      "last heights 2,1,2",
+      "area 3"
+    ],
+    "Row histograms"
+  ],
+  "86": [
+    "Move nodes below x before all others, preserving order within both groups.",
+    "Inserting each small node by rescanning can take quadratic time.",
+    "Keep a tail for each group.",
+    "Append in traversal order for stability. Null the high tail to discard stale links before joining. Equality belongs in the high chain.",
+    "class Solution {\npublic:\n    ListNode* partition(ListNode* h, int x) {\n        ListNode l(0), r(0);\n        auto a = &l, b = &r;\n        for (; h; h = h->next) {\n            auto& p = h->val < x ? a : b;\n            p = p->next = h;\n        }\n        b->next = nullptr;\n        a->next = r.next;\n        return l.next;\n    }\n};",
+    "O(n) time, O(1) space",
+    "Do alag line banao, phir chhoti wali pehle jodo.",
+    "How would you isolate equal values too?",
+    [
+      "3,1,2 x=3",
+      "low 1,2 high 3",
+      "1,2,3"
+    ],
+    "Stable two-way split"
+  ],
+  "90": [
+    "Return every distinct subset of a possibly repeated integer array, including empty.",
+    "Generating all masks and deduplicating afterward repeats equivalent work.",
+    "Sort and skip equal choices only at the same depth.",
+    "Emit every path. Equal siblings lead to redundant subsets since the earlier copy leaves all later choices available. Deeper copies remain legal so repeated values can coexist.",
+    "class Solution {\npublic:\n    vector<vector<int>> subsetsWithDup(vector<int>& a) {\n        sort(a.begin(), a.end());\n        vector<vector<int>> r;\n        vector<int> p;\n        auto go = [&](auto&& self, int s) -> void {\n            r.push_back(p);\n            for (int i = s; i < a.size(); i++) {\n                if (i > s && a[i] == a[i - 1])\n                    continue;\n                p.push_back(a[i]);\n                self(self, i + 1);\n                p.pop_back();\n            }\n        };\n        go(go, 0);\n        return r;\n    }\n};",
+    "O(n 2^n) worst time, O(n) extra",
+    "Ek level pe same choice dobara mat lo.",
+    "How would you count outputs using frequencies?",
+    [
+      "2,2",
+      "take first 2 then allow second deeper",
+      "[],[2],[2,2]"
+    ],
+    "Sibling deduplication"
+  ],
+  "93": [
+    "Insert three dots into a digit string to form every IPv4 address with segments 0 through 255 and no leading zeros except zero itself.",
+    "Trying all triples of cuts includes oversized segments.",
+    "Each remaining segment needs one to three digits.",
+    "Prune impossible remaining lengths. Grow each segment numerically, stopping above 255 or after a single initial zero. Accept only when four segments consume all digits.",
+    "class Solution {\npublic:\n    vector<string> restoreIpAddresses(string s) {\n        vector<string> r;\n        auto go = [&](auto&& self, int i, int d, string p) -> void {\n            int n = s.size() - i;\n            if (n < d || n > 3 * d)\n                return;\n            if (!d) {\n                r.push_back(p);\n                return;\n            }\n            int v = 0;\n            for (int j = 0; j < min(3, n); j++) {\n                v = v * 10 + s[i + j] - '0';\n                if (v > 255 || (j && s[i] == '0'))\n                    break;\n                self(self, i + j + 1, d - 1,\n                     p + (i ? \".\" : \"\") + s.substr(i, j + 1));\n            }\n        };\n        go(go, 0, 4, \"\");\n        return r;\n    }\n};",
+    "O(3^4) bounded search, O(1) extra for fixed format",
+    "Zero akela chalega, uske aage digit mat jodo.",
+    "How would you handle wildcard digits?",
+    [
+      "010010",
+      "first part must be 0 then 10 or 100 can work",
+      "0.10.0.10,0.100.1.0"
+    ],
+    "Four-part backtracking"
+  ],
+  "116": [
+    "In a perfect binary tree with initially null next pointers, link each node to its right neighbor on the same level.",
+    "Breadth-first queues store a whole level.",
+    "Walk parents using links already built.",
+    "Connect siblings then bridge each right child to the next parent's left child. Perfection guarantees both children at internal levels. Guard the final parent and empty root.",
+    "class Solution {\npublic:\n    Node* connect(Node* root) {\n        for (auto h = root; h && h->left; h = h->left)\n            for (auto p = h; p; p = p->next) {\n                p->left->next = p->right;\n                p->right->next = p->next ? p->next->left : nullptr;\n            }\n        return root;\n    }\n};",
+    "O(n) time, O(1) space",
+    "Parent ki next link se cousin tak jao.",
+    "What changes for sparse trees?",
+    [
+      "levels 1 / 2,3 / 4,5,6,7",
+      "link 2 to 3 then bridge 5 to 6",
+      "4 to 5 to 6 to 7 to null"
+    ],
+    "Level links"
+  ],
+  "131": [
+    "List all partitions of a nonempty string into contiguous nonempty palindromes.",
+    "Rechecking palindrome ranges at each recursive visit repeats scans.",
+    "Precompute valid endpoints for each start.",
+    "Matching endpoints suffice for lengths one and two, otherwise require a palindromic interior. Fill starts backward so interiors are ready. Recurse only on valid cuts and copy paths at the end.",
+    "class Solution {\npublic:\n    vector<vector<string>> partition(string s) {\n        int n = s.size();\n        vector<vector<int>> d(n, vector<int>(n));\n        for (int i = n - 1; i >= 0; i--)\n            for (int j = i; j < n; j++)\n                d[i][j] = s[i] == s[j] && (j - i < 2 || d[i + 1][j - 1]);\n        vector<vector<string>> r;\n        vector<string> p;\n        auto go = [&](auto&& self, int i) -> void {\n            if (i == n) {\n                r.push_back(p);\n                return;\n            }\n            for (int j = i; j < n; j++)\n                if (d[i][j]) {\n                    p.push_back(s.substr(i, j - i + 1));\n                    self(self, j + 1);\n                    p.pop_back();\n                }\n        };\n        go(go, 0);\n        return r;\n    }\n};",
+    "O(n 2^n) worst time, O(n²) extra",
+    "Pehle palindrome table banao, phir sahi cuts lagao.",
+    "How would you minimize cuts instead?",
+    [
+      "aab",
+      "first piece a or aa, remaining b stands alone",
+      "[a,a,b],[aa,b]"
+    ],
+    "Palindrome table and DFS"
+  ],
+  "134": [
+    "Find a start for one clockwise circuit with empty unlimited tank, gaining gas[i] before paying cost[i]. Return -1 if impossible.",
+    "Simulating every start takes quadratic time.",
+    "A negative tank rules out the entire current candidate block.",
+    "Earlier partial tanks were nonnegative, so starting later in that block cannot fix the failed leg. Restart after it. A nonnegative total guarantees wrapping from the minimum prefix. Keep total separate.",
+    "class Solution {\npublic:\n    int canCompleteCircuit(vector<int>& g, vector<int>& c) {\n        int p = 0, t = 0, s = 0;\n        for (int i = 0; i < g.size(); i++) {\n            int d = g[i] - c[i];\n            s += d;\n            t += d;\n            if (t < 0)\n                p = i + 1, t = 0;\n        }\n        return s < 0 ? -1 : p;\n    }\n};",
+    "O(n) time, O(1) space",
+    "Tank minus gaya toh agle pump se shuru karo.",
+    "What changes with a bounded tank?",
+    [
+      "gas 1,3,2 costs 2,2,2",
+      "first fails, total zero",
+      "index 1"
+    ],
+    "Greedy restart"
+  ],
+  "135": [
+    "Give every child at least one candy and strictly more than any lower-rated adjacent child. Minimize total.",
+    "Repeatedly fixing violations can take quadratic time.",
+    "Compute the requirement from each side.",
+    "Left-to-right handles rising runs. Sweep backward taking the maximum with the right requirement so neither bound is lost. Equal ratings impose no inequality. These local lower bounds suffice together.",
+    "class Solution {\npublic:\n    int candy(vector<int>& a) {\n        int n = a.size();\n        vector<int> c(n, 1);\n        for (int i = 1; i < n; i++)\n            if (a[i] > a[i - 1])\n                c[i] = c[i - 1] + 1;\n        for (int i = n - 2; i >= 0; i--)\n            if (a[i] > a[i + 1])\n                c[i] = max(c[i], c[i + 1] + 1);\n        return accumulate(c.begin(), c.end(), 0);\n    }\n};",
+    "O(n) time and space",
+    "Dono taraf ki zaroorat mein se badi rakho.",
+    "Can slopes replace the array?",
+    [
+      "1,0,2",
+      "forward 1,1,2 then backward 2,1,2",
+      "5"
+    ],
+    "Two directional passes"
+  ],
+  "138": [
+    "Deep-copy a list whose random links point anywhere inside it or to null.",
+    "Searching for each random target by position costs quadratic time.",
+    "Allocate every clone before wiring links.",
+    "Map addresses to clones so repeated values stay distinct and forward targets already exist. Map null to null so no original pointer leaks through.",
+    "class Solution {\npublic:\n    Node* copyRandomList(Node* h) {\n        unordered_map<Node*, Node*> m{{nullptr, nullptr}};\n        for (auto p = h; p; p = p->next)\n            m[p] = new Node(p->val);\n        for (auto p = h; p; p = p->next)\n            m[p]->next = m[p->next], m[p]->random = m[p->random];\n        return m[h];\n    }\n};",
+    "Expected O(n) time, O(n) extra",
+    "Value nahi, purane node ka address key rakho.",
+    "How could interleaving clones remove the map?",
+    [
+      "A to B, A.random=B",
+      "create A' and B'",
+      "A'.random=B' and A'.next=B'"
+    ],
+    "Identity map"
+  ],
+  "143": [
+    "Reorder a nonempty list first, last, second, penultimate and so on by changing links only.",
+    "Finding each tail anew costs quadratic time.",
+    "Reverse the detached back half.",
+    "Slow stops at the left middle so the front is never shorter. Reversal exposes tails in order. Cut before weaving to avoid cycles.",
+    "class Solution {\npublic:\n    void reorderList(ListNode* h) {\n        auto s = h, f = h;\n        while (f->next && f->next->next)\n            s = s->next, f = f->next->next;\n        auto b = s->next;\n        s->next = nullptr;\n        ListNode* r = nullptr;\n        while (b) {\n            auto t = b->next;\n            b->next = r;\n            r = b;\n            b = t;\n        }\n        while (r) {\n            auto t = h->next, u = r->next;\n            h->next = r;\n            r->next = t;\n            h = t;\n            r = u;\n        }\n    }\n};",
+    "O(n) time, O(1) space",
+    "Peechhe ka hissa palat ke beech beech mein jodo.",
+    "How would you undo this order?",
+    [
+      "1,2,3,4,5",
+      "front 123 and reversed 54",
+      "1,5,2,4,3"
+    ],
+    "Split and weave"
+  ],
+  "146": [
+    "Support average constant-time get and put in a positive-capacity cache. Return -1 on misses and evict least recently used.",
+    "Scanning timestamps makes eviction linear.",
+    "Map each key to a list iterator.",
+    "Splice hits to the front without invalidating iterators. The back is oldest. Updates also refresh recency. Erase evicted keys from both structures.",
+    "class LRUCache {\n    int c;\n    list<pair<int, int>> q;\n    unordered_map<int, decltype(q)::iterator> m;\n\npublic:\n    LRUCache(int n) : c(n) {}\n    int get(int k) {\n        if (!m.count(k))\n            return -1;\n        q.splice(q.begin(), q, m[k]);\n        return m[k]->second;\n    }\n    void put(int k, int v) {\n        if (m.count(k)) {\n            get(k);\n            m[k]->second = v;\n            return;\n        }\n        if (q.size() == c) {\n            m.erase(q.back().first);\n            q.pop_back();\n        }\n        q.emplace_front(k, v);\n        m[k] = q.begin();\n    }\n};",
+    "Expected O(1) per operation, O(capacity) space",
+    "Jo abhi use hua use aage lao.",
+    "How would you add expiration?",
+    [
+      "capacity 2 put A,B",
+      "get A makes A newest",
+      "put C evicts B"
+    ],
+    "Recency list"
+  ],
+  "148": [
+    "Sort a singly linked list ascending in O(n log n) time.",
+    "Insertion sort repeatedly scans the sorted prefix.",
+    "Split with fast starting one node ahead.",
+    "Cut into strictly smaller halves, sort recursively and take the smaller head each time since both tails are sorted. Forgetting the cut prevents termination.",
+    "class Solution {\npublic:\n    ListNode* sortList(ListNode* h) {\n        if (!h || !h->next)\n            return h;\n        auto s = h, f = h->next;\n        while (f && f->next)\n            s = s->next, f = f->next->next;\n        auto b = s->next;\n        s->next = nullptr;\n        auto a = sortList(h);\n        b = sortList(b);\n        ListNode d(0);\n        auto p = &d;\n        while (a && b) {\n            auto& q = a->val <= b->val ? a : b;\n            p = p->next = q;\n            q = q->next;\n        }\n        p->next = a ? a : b;\n        return d.next;\n    }\n};",
+    "O(n log n) time, O(log n) stack",
+    "Beech se todo, sorted hisse mila do.",
+    "How would bottom-up merging avoid recursion?",
+    [
+      "4,1,3,2",
+      "sorted halves 1,4 and 2,3",
+      "1,2,3,4"
+    ],
+    "Linked merge sort"
+  ],
+  "162": [
+    "Return any strict peak index in a nonempty array with unequal neighbors and imaginary negative infinity outside.",
+    "Checking each position takes linear time.",
+    "Follow an uphill edge.",
+    "A rising edge guarantees a peak to its right since the climb must eventually end. On descent keep mid as a possible peak. Using lower midpoint while bounds differ keeps mid+1 valid.",
+    "class Solution {\npublic:\n    int findPeakElement(vector<int>& a) {\n        int l = 0, r = a.size() - 1;\n        while (l < r) {\n            int m = (l + r) / 2;\n            if (a[m] < a[m + 1])\n                l = m + 1;\n            else\n                r = m;\n        }\n        return l;\n    }\n};",
+    "O(log(n+1)) time, O(1) space",
+    "Jidhar chadhai hai udhar peak milegi.",
+    "What if plateaus are allowed?",
+    [
+      "1,3,2",
+      "3 exceeds 2 then 1 below 3",
+      "index 1"
+    ],
+    "Slope binary search"
+  ],
+  "216": [
+    "List sets of exactly k distinct digits from 1 through 9 summing to n.",
+    "Enumerating ordered digit strings duplicates permutations.",
+    "Track remaining slots and sum together.",
+    "Pick only larger digits so each set has one order. Leave enough digits for later slots and stop above the residual sum. Accept only when both counters reach zero.",
+    "class Solution {\npublic:\n    vector<vector<int>> combinationSum3(int k, int n) {\n        vector<vector<int>> r;\n        vector<int> p;\n        auto go = [&](auto&& self, int s, int d, int t) -> void {\n            if (!d) {\n                if (!t)\n                    r.push_back(p);\n                return;\n            }\n            for (int i = s; i <= 10 - d && i <= t; i++) {\n                p.push_back(i);\n                self(self, i + 1, d - 1, t - i);\n                p.pop_back();\n            }\n        };\n        go(go, 1, k, n);\n        return r;\n    }\n};",
+    "O(k 2^9) time upper bound, O(k) extra",
+    "Digits badhte rakho, count aur sum dono milao.",
+    "How could arithmetic-series bounds prune earlier?",
+    [
+      "k=3 n=7",
+      "after 1,2 need 4",
+      "[1,2,4]"
+    ],
+    "Bounded digit combinations"
+  ],
+  "238": [
+    "Return each index's product of all other elements in linear time without division. Prefix and suffix products fit signed 32 bits.",
+    "Multiplying all others per index takes quadratic time.",
+    "Store left products in the output.",
+    "Write the running product before including the current value. Traverse backward multiplying by the exclusive right product. This excludes exactly one factor even with zeros.",
+    "class Solution {\npublic:\n    vector<int> productExceptSelf(vector<int>& a) {\n        int n = a.size(), p = 1;\n        vector<int> r(n);\n        for (int i = 0; i < n; i++)\n            r[i] = p, p *= a[i];\n        p = 1;\n        for (int i = n - 1; i >= 0; i--)\n            r[i] *= p, p *= a[i];\n        return r;\n    }\n};",
+    "O(n) time, O(1) extra",
+    "Khud ko chhod ke left aur right ka product lo.",
+    "What if division were allowed but zeros remain?",
+    [
+      "2,0,4",
+      "left products 1,2,0",
+      "0,8,0"
+    ],
+    "Exclusive products"
+  ],
+  "239": [
+    "Return the maximum of every length-k window with 1 ≤ k ≤ n.",
+    "Rescanning costs O(nk).",
+    "A newer equal or larger value outlasts the old one.",
+    "Expire indices from the front and discard dominated values from the back. The front is maximal. Store indices to handle duplicate expirations correctly.",
+    "class Solution {\npublic:\n    vector<int> maxSlidingWindow(vector<int>& a, int k) {\n        deque<int> q;\n        vector<int> r;\n        for (int i = 0; i < a.size(); i++) {\n            if (q.size() && q.front() <= i - k)\n                q.pop_front();\n            while (q.size() && a[q.back()] <= a[i])\n                q.pop_back();\n            q.push_back(i);\n            if (i >= k - 1)\n                r.push_back(a[q.front()]);\n        }\n        return r;\n    }\n};",
+    "O(n) time, O(k) extra",
+    "Naya bada hai toh purane chhote hata do.",
+    "How would you report both extremes?",
+    [
+      "1,3,2,5 k=3",
+      "first deque values 3,2",
+      "3,5"
+    ],
+    "Monotone deque"
+  ],
+  "240": [
+    "Test membership in a nonempty matrix sorted ascending along each row and column, with possibly overlapping rows.",
+    "Scanning every cell costs O(mn).",
+    "Top right has smaller values left and larger ones below.",
+    "If the corner is too big its column cannot match below. If too small its row cannot match left. Remove one boundary each step. Flat binary search lacks global order.",
+    "class Solution {\npublic:\n    bool searchMatrix(vector<vector<int>>& a, int t) {\n        int i = 0, j = a[0].size() - 1;\n        while (i < a.size() && j >= 0) {\n            if (a[i][j] == t)\n                return true;\n            if (a[i][j] > t)\n                j--;\n            else\n                i++;\n        }\n        return false;\n    }\n};",
+    "O(m+n) time, O(1) space",
+    "Upar right se chalo, bada ho toh left jao.",
+    "What if there are very few rows?",
+    [
+      "1,4,7/2,5,9 target 5",
+      "7 left to 4 then down",
+      "true"
+    ],
+    "Staircase search"
+  ],
+  "287": [
+    "Find the sole repeated value among n+1 entries in 1 through n without modifying the array or using extra storage beyond constants.",
+    "Pairwise equality tests are quadratic.",
+    "Treat each value as the next index starting at zero.",
+    "Zero has no incoming edge, so the reachable cycle entrance has both a path and cycle predecessor. Meet at different speeds then reset one to zero and walk equally to locate that entrance. First meeting may differ.",
+    "class Solution {\npublic:\n    int findDuplicate(vector<int>& a) {\n        int s = 0, f = 0;\n        do {\n            s = a[s];\n            f = a[a[f]];\n        } while (s != f);\n        s = 0;\n        while (s != f)\n            s = a[s], f = a[f];\n        return s;\n    }\n};",
+    "O(n) time, O(1) space",
+    "Index se value pe jump karo, cycle ka gate dhoondo.",
+    "Why does resetting one pointer work?",
+    [
+      "1,3,4,2,2",
+      "path 0 to 1 to 3 to 2 to 4 to 2",
+      "2"
+    ],
+    "Floyd cycle entry"
+  ],
+  "289": [
+    "Advance a binary board simultaneously. Live cells survive with two or three live neighbors, dead cells revive with three. Count eight directions.",
+    "A copied board needs O(mn) space.",
+    "Keep old and new states in separate bits.",
+    "Read only low bits so earlier writes cannot affect neighbors. Exclude the center and ignore off-board cells. Store next life in bit one then shift every cell.",
+    "class Solution {\npublic:\n    void gameOfLife(vector<vector<int>>& a) {\n        int m = a.size(), n = a[0].size();\n        for (int i = 0; i < m; i++)\n            for (int j = 0; j < n; j++) {\n                int c = 0;\n                for (int x = max(0, i - 1); x <= min(m - 1, i + 1); x++)\n                    for (int y = max(0, j - 1); y <= min(n - 1, j + 1); y++)\n                        if (x != i || y != j)\n                            c += a[x][y] & 1;\n                if (c == 3 || (c == 2 && a[i][j]))\n                    a[i][j] |= 2;\n            }\n        for (auto& r : a)\n            for (int& v : r)\n                v >>= 1;\n    }\n};",
+    "O(mn) time, O(1) space",
+    "Purana bit padhte jao, naya doosre bit mein likho.",
+    "How would you represent an infinite sparse board?",
+    [
+      "000/111/000",
+      "middle survives and vertical neighbors each see three",
+      "010/010/010"
+    ],
+    "Two-bit encoding"
+  ],
+  "295": [
+    "Insert integers online and query the nonempty stream median, averaging the middle two for even size.",
+    "Sorted vector insertion shifts O(n) values.",
+    "Expose the lower maximum and upper minimum.",
+    "Push through the lower heap to move its largest to the upper heap, preserving order. Move one back if needed so lower holds any extra. Cast before adding.",
+    "class MedianFinder {\n    priority_queue<int> a;\n    priority_queue<int, vector<int>, greater<int>> b;\n\npublic:\n    void addNum(int x) {\n        a.push(x);\n        b.push(a.top());\n        a.pop();\n        if (a.size() < b.size())\n            a.push(b.top()), b.pop();\n    }\n    double findMedian() {\n        return a.size() > b.size() ? a.top()\n                                   : (double(a.top()) + b.top()) / 2;\n    }\n};",
+    "O(log n) insert, O(1) query, O(n) space",
+    "Neeche wale heap mein ek extra chalega.",
+    "How would sliding deletions work?",
+    [
+      "insert 5,1",
+      "tops 1 and 5 give 3",
+      "insert 2 gives median 2"
+    ],
+    "Two balanced heaps"
+  ],
+  "328": [
+    "Group nodes at odd one-based positions before even positions, keeping each group stable.",
+    "Two pointer arrays cost linear storage.",
+    "Remember the first even node.",
+    "Skip one node per link on each chain. The next odd node supplies the next even link. Append the saved even head, not the final even cursor.",
+    "class Solution {\npublic:\n    ListNode* oddEvenList(ListNode* h) {\n        if (!h)\n            return h;\n        auto a = h, b = h->next, e = b;\n        while (b && b->next) {\n            a->next = b->next;\n            a = a->next;\n            b->next = a->next;\n            b = b->next;\n        }\n        a->next = e;\n        return h;\n    }\n};",
+    "O(n) time, O(1) space",
+    "Position dekho, value ki parity nahi.",
+    "How would you group by position modulo three?",
+    [
+      "4,7,2,9",
+      "odd 4,2 and even 7,9",
+      "4,2,7,9"
+    ],
+    "Alternating chains"
+  ],
+  "373": [
+    "From two nonempty sorted arrays return k index pairs as values with smallest sums, counting duplicates.",
+    "Materializing all mn sums wastes space.",
+    "Fix a first-array index to get a sorted stream.",
+    "Seed the first k rows at most since later heads cannot beat those k. Pop the least head and advance only its row to avoid duplicate indices.",
+    "class Solution {\npublic:\n    vector<vector<int>> kSmallestPairs(vector<int>& a, vector<int>& b,\n                                       int k) {\n        using T = array<long long, 3>;\n        priority_queue<T, vector<T>, greater<T>> q;\n        for (int i = 0; i < a.size() && i < k; i++)\n            q.push({0LL + a[i] + b[0], i, 0});\n        vector<vector<int>> r;\n        while (k-- && q.size()) {\n            auto [v, i, j] = q.top();\n            q.pop();\n            r.push_back({a[i], b[j]});\n            if (++j < b.size())\n                q.push({0LL + a[i] + b[j], i, j});\n        }\n        return r;\n    }\n};",
+    "O(k log(r+1)) time, O(r) extra for r=min(m,k)",
+    "Har row ka agla sabse chhota pair heap mein rakho.",
+    "Can you minimize heap size by swapping arrays?",
+    [
+      "1,4 and 2,3 k=2",
+      "heads sum to 3 and 6, next sum 4",
+      "[1,2],[1,3]"
+    ],
+    "Heap merge"
+  ],
+  "378": [
+    "Find the kth value including duplicates in an n by n matrix sorted across rows and down columns.",
+    "Flattening and sorting costs O(n² log n).",
+    "Count entries at most a trial value from a corner.",
+    "Move left until a row prefix fits. Lower rows can only shrink that prefix. Seek the first value reaching rank k, since duplicates may skip exact counts.",
+    "class Solution {\npublic:\n    int kthSmallest(vector<vector<int>>& a, int k) {\n        int l = a[0][0], r = a.back().back();\n        while (l < r) {\n            int m = l + (r - l) / 2, j = a.size(), c = 0;\n            for (auto& row : a) {\n                while (j && row[j - 1] > m)\n                    j--;\n                c += j;\n            }\n            if (c >= k)\n                r = m;\n            else\n                l = m + 1;\n        }\n        return l;\n    }\n};",
+    "O(n log(range+2)) time, O(1) space",
+    "Mid tak kitne number hain, bas ye gino.",
+    "How would you handle only sorted rows?",
+    [
+      "1,2/2,5 k=3",
+      "count at 1 is 1 and at 2 is 3",
+      "2"
+    ],
+    "Rank binary search"
+  ],
+  "402": [
+    "Delete exactly k digits from a decimal string to minimize its value. Strip leading zeros and return zero if empty.",
+    "Enumerating deletion sets is combinatorial.",
+    "Replace larger earlier digits first.",
+    "Pop larger predecessors while possible because the first differing digit dominates. Equal digits waste a deletion. Remove remaining budget from the nondecreasing tail before trimming zeros.",
+    "class Solution {\npublic:\n    string removeKdigits(string num, int k) {\n        string s;\n        for (char c : num) {\n            while (k && s.size() && s.back() > c)\n                s.pop_back(), k--;\n            s += c;\n        }\n        s.resize(s.size() - k);\n        auto i = s.find_first_not_of('0');\n        return i == string::npos ? \"0\" : s.substr(i);\n    }\n};",
+    "O(n) time and space",
+    "Bada digit pehle dikhe toh chhote ke liye hatao.",
+    "How would you maximize instead?",
+    [
+      "10200 k=1",
+      "pop 1 leaving 0200",
+      "200"
+    ],
+    "Monotone digit stack"
+  ],
+  "406": [
+    "Reconstruct a valid queue of pairs (height,k) where exactly k preceding people are at least that tall.",
+    "Checking permutations is factorial.",
+    "Process taller people before shorter ones.",
+    "Sort by decreasing height then increasing k. All placed people count for the newcomer, so insert at index k. Later shorter people do not affect counts and equal heights must enter in order.",
+    "class Solution {\npublic:\n    vector<vector<int>> reconstructQueue(vector<vector<int>>& a) {\n        sort(a.begin(), a.end(), [](auto& x, auto& y) {\n            return x[0] == y[0] ? x[1] < y[1] : x[0] > y[0];\n        });\n        vector<vector<int>> r;\n        for (auto& p : a)\n            r.insert(r.begin() + p[1], p);\n        return r;\n    }\n};",
+    "O(n²) time, O(n) result and O(log n) sort stack",
+    "Lambe pehle, same height pe chhota k pehle.",
+    "How could a Fenwick tree speed this up?",
+    [
+      "(5,1),(7,0),(6,1)",
+      "place 7 then 6 then insert 5 at 1",
+      "(7,0),(5,1),(6,1)"
+    ],
+    "Tallest-first insertion"
+  ],
+  "410": [
+    "Split nonnegative numbers into exactly k nonempty contiguous groups minimizing the largest sum, with k at most n.",
+    "Enumerating cut sets grows combinatorially.",
+    "Test a cap by packing each group as far as possible.",
+    "Longest fitting prefixes minimize group count since removing nonnegative entries cannot hurt later groups. At most k suffices because extra splits never raise sums. Start at the largest entry.",
+    "class Solution {\npublic:\n    int splitArray(vector<int>& a, int k) {\n        int l = *max_element(a.begin(), a.end()),\n            r = accumulate(a.begin(), a.end(), 0);\n        while (l < r) {\n            int m = l + (r - l) / 2, c = 1, s = 0;\n            for (int x : a) {\n                if (s + x > m)\n                    c++, s = 0;\n                s += x;\n            }\n            if (c <= k)\n                r = m;\n            else\n                l = m + 1;\n        }\n        return l;\n    }\n};",
+    "O(n log(S+2)) time for total S, O(1) space",
+    "Limit cross ho tabhi naya group banao.",
+    "Why do negative entries break this test?",
+    [
+      "7,2,5,10,8 k=2",
+      "17 needs three groups, 18 fits 14 and 18",
+      "18"
+    ],
+    "Minimax binary search"
+  ],
+  "442": [
+    "List values appearing twice in n entries from 1 through n, each occurring at most twice, using constant auxiliary storage.",
+    "A frequency array costs O(n) space.",
+    "Store seen status in each value's home sign.",
+    "Take absolute values because earlier visits may negate unread elements. Negate slot v-1 on first sight. A negative slot proves a second sighting. This mutates input.",
+    "class Solution {\npublic:\n    vector<int> findDuplicates(vector<int>& a) {\n        vector<int> r;\n        for (int x : a) {\n            int i = abs(x) - 1;\n            if (a[i] < 0)\n                r.push_back(i + 1);\n            else\n                a[i] = -a[i];\n        }\n        return r;\n    }\n};",
+    "O(n) time, O(1) extra",
+    "Negative mila matlab number pehle aa chuka hai.",
+    "How could you restore the input?",
+    [
+      "2,1,2",
+      "first two marks give -2,-1,2",
+      "[2]"
+    ],
+    "Sign marking"
+  ],
+  "445": [
+    "Add decimal lists stored most significant digit first. Keep inputs unchanged and return forward digits.",
+    "Repeated scans for earlier digits cost quadratic time.",
+    "Pop units first and prepend results.",
+    "Stacks expose the least significant remaining digits without modifying links. Prepending restores forward order. Continue after both empty if carry remains.",
+    "class Solution {\npublic:\n    ListNode* addTwoNumbers(ListNode* a, ListNode* b) {\n        stack<int> x, y;\n        for (; a; a = a->next)\n            x.push(a->val);\n        for (; b; b = b->next)\n            y.push(b->val);\n        ListNode* h = nullptr;\n        int c = 0;\n        while (x.size() || y.size() || c) {\n            if (x.size())\n                c += x.top(), x.pop();\n            if (y.size())\n                c += y.top(), y.pop();\n            h = new ListNode(c % 10, h);\n            c /= 10;\n        }\n        return h;\n    }\n};",
+    "O(m+n) time and space",
+    "Stack se peeche ka digit nikalo, answer aage lagao.",
+    "Could you use less memory if reversal were allowed?",
+    [
+      "7,2 plus 9",
+      "2+9 writes 1 and carries 1",
+      "8,1"
+    ],
+    "Two digit stacks"
+  ],
+  "456": [
+    "Detect i before j before k with a[i] strictly below a[k] strictly below a[j].",
+    "Checking all triples costs cubic time.",
+    "Scan right to left remembering a certified middle value.",
+    "Popping smaller suffix values certifies a larger peak to their left. The last popped is largest and becomes the middle candidate. A smaller future scan value completes the triple. Ignore ties.",
+    "class Solution {\npublic:\n    bool find132pattern(vector<int>& a) {\n        stack<int> s;\n        int m = INT_MIN;\n        for (int i = int(a.size()) - 1; i >= 0; i--) {\n            if (a[i] < m)\n                return true;\n            while (s.size() && s.top() < a[i])\n                m = s.top(), s.pop();\n            s.push(a[i]);\n        }\n        return false;\n    }\n};",
+    "O(n) time and space",
+    "Right se chalo, pop hua number beech wala ban sakta hai.",
+    "How would you recover indices?",
+    [
+      "3,1,4,2",
+      "4 pops 2",
+      "1 below 2 gives true"
+    ],
+    "Reverse monotone stack"
+  ],
+  "460": [
+    "Implement get and put with -1 for misses. Evict lowest frequency, breaking ties by oldest use. Reads and updates count.",
+    "Scanning all entries for the victim is linear.",
+    "Keep a recency list per frequency.",
+    "Move each hit up one bucket. If the minimum bucket empties on promotion, the promoted key guarantees the next minimum. Delete empty lists and reset minimum on insertion.",
+    "class LFUCache {\n    struct E {\n        int v, f;\n        list<int>::iterator p;\n    };\n    unordered_map<int, E> m;\n    unordered_map<int, list<int>> b;\n    int c, l = 0;\n\npublic:\n    LFUCache(int n) : c(n) {}\n    int get(int k) {\n        if (!m.count(k))\n            return -1;\n        auto& e = m[k];\n        int f = e.f++;\n        b[f].erase(e.p);\n        if (b[f].empty()) {\n            b.erase(f);\n            if (l == f)\n                l++;\n        }\n        auto& q = b[f + 1];\n        q.push_front(k);\n        e.p = q.begin();\n        return e.v;\n    }\n    void put(int k, int v) {\n        if (!c)\n            return;\n        if (m.count(k)) {\n            m[k].v = v;\n            get(k);\n            return;\n        }\n        if (m.size() == c) {\n            auto& q = b[l];\n            m.erase(q.back());\n            q.pop_back();\n            if (q.empty())\n                b.erase(l);\n        }\n        l = 1;\n        b[1].push_front(k);\n        m[k] = {v, 1, b[1].begin()};\n    }\n};",
+    "Expected O(1) per operation, O(capacity) space",
+    "Sabse kam count ki list ka purana key hatao.",
+    "How could you age old frequencies?",
+    [
+      "capacity 2 put A,B",
+      "get B then get A gives both frequency 2",
+      "put C evicts B"
+    ],
+    "Frequency buckets"
+  ],
+  "473": [
+    "Use every positive matchstick exactly once without breaking any to form four equal square sides.",
+    "Trying all four side labels per stick repeats symmetric assignments.",
+    "Place longest sticks first and avoid equivalent loads.",
+    "Reject totals not divisible by four. Never exceed the side target. Equal current loads give interchangeable futures, so try one representative. At exhaustion conservation forces all sides full. Undo failed placements.",
+    "class Solution {\npublic:\n    bool makesquare(vector<int>& a) {\n        int t = accumulate(a.begin(), a.end(), 0);\n        if (t % 4)\n            return false;\n        t /= 4;\n        sort(a.rbegin(), a.rend());\n        int b[4] = {};\n        auto go = [&](auto&& self, int i) -> bool {\n            if (i == a.size())\n                return true;\n            for (int j = 0; j < 4; j++) {\n                if (b[j] + a[i] > t || find(b, b + j, b[j]) != b + j)\n                    continue;\n                b[j] += a[i];\n                if (self(self, i + 1))\n                    return true;\n                b[j] -= a[i];\n            }\n            return false;\n        };\n        return go(go, 0);\n    }\n};",
+    "O(4^n) worst time, O(n) stack",
+    "Badi stick pehle lagao, same bhari sides ek baar try karo.",
+    "How would you generalize to a regular polygon?",
+    [
+      "1,1,2,2,2",
+      "target 2, three sticks fill three sides",
+      "1+1 fills fourth, true"
+    ],
+    "Symmetric bucket search"
+  ],
+  "491": [
+    "Return unique nondecreasing subsequences of length at least two preserving original order, with values from -100 to 100.",
+    "Enumerating masks then hashing whole sequences repeats duplicate branches.",
+    "Never sort. Track chosen values per recursive call.",
+    "An earlier equal choice has every continuation of a later one. Skip duplicates only among siblings. Allow equality with the last chosen value and emit paths once long enough.",
+    "class Solution {\npublic:\n    vector<vector<int>> findSubsequences(vector<int>& a) {\n        vector<vector<int>> r;\n        vector<int> p;\n        auto go = [&](auto&& self, int s) -> void {\n            if (p.size() > 1)\n                r.push_back(p);\n            bool seen[201] = {};\n            for (int i = s; i < a.size(); i++) {\n                int x = a[i];\n                if (seen[x + 100] || (p.size() && x < p.back()))\n                    continue;\n                seen[x + 100] = true;\n                p.push_back(x);\n                self(self, i + 1);\n                p.pop_back();\n            }\n        };\n        go(go, 0);\n        return r;\n    }\n};",
+    "O(n 2^n) worst time, O(n) extra for fixed alphabet",
+    "Order mat badlo, har level ka alag seen rakho.",
+    "How would strict increase change the check?",
+    [
+      "4,6,6",
+      "skip second 6 as sibling but allow after 6",
+      "[4,6],[4,6,6],[6,6]"
+    ],
+    "Per-depth value set"
+  ],
+  "698": [
+    "Decide whether up to 16 positive integers can form k nonempty equal-sum groups using every item once.",
+    "Assigning every item to one of k groups explores k^n possibilities.",
+    "A used-index mask fixes the total already packed.",
+    "Reject indivisible totals. Store current group fill modulo target for reachable masks. Add only unused items that fit. Completed groups reset to zero, so all paths to a mask have identical fill. Distinguish unreachable from zero.",
+    "class Solution {\npublic:\n    bool canPartitionKSubsets(vector<int>& a, int k) {\n        int t = accumulate(a.begin(), a.end(), 0), n = a.size();\n        if (t % k)\n            return false;\n        t /= k;\n        vector<int> d(1 << n, -1);\n        d[0] = 0;\n        for (int m = 0; m < (1 << n); m++)\n            if (d[m] >= 0)\n                for (int i = 0; i < n; i++)\n                    if (!(m & (1 << i)) && d[m] + a[i] <= t)\n                        d[m | (1 << i)] = (d[m] + a[i]) % t;\n        return d.back() == 0;\n    }\n};",
+    "O(n 2^n) time, O(2^n) space",
+    "Mask se pata chalega kaun use hua, remainder se kitni jagah bhari.",
+    "How could you recover actual groups?",
+    [
+      "4,3,2,3,5,2,1 k=4",
+      "target 5, close 5 and 4+1",
+      "two 3+2 groups finish, true"
+    ],
+    "Subset remainder DP"
+  ],
+  "705": [
+    "Implement integer set add, remove and contains without built-in hash tables for keys 0 through 1000000.",
+    "An unsorted list needs linear membership scans.",
+    "One bit per legal key fits.",
+    "Use the key itself as a unique index. Setting or clearing twice is harmless. Include the maximum endpoint when sizing the bitset.",
+    "class MyHashSet {\n    bitset<1000001> b;\n\npublic:\n    void add(int k) {\n        b.set(k);\n    }\n    void remove(int k) {\n        b.reset(k);\n    }\n    bool contains(int k) {\n        return b[k];\n    }\n};",
+    "O(1) per operation, O(U) bits for U keys, O(U) initialization",
+    "Har key ka apna bit rakho.",
+    "What if keys span all 64-bit values?",
+    [
+      "add 7 twice",
+      "bit 7 stays set",
+      "remove 7 then contains(7) is false"
+    ],
+    "Direct addressing"
+  ],
+  "706": [
+    "Implement put, get and remove without built-in hash tables. Keys and values range from 0 to a million. Missing reads return -1.",
+    "Pair lists scan linearly for updates.",
+    "Negative one cannot be a stored value.",
+    "Index by key so replacement overwrites the same slot. Initialize and reset to -1 since zero is valid data.",
+    "class MyHashMap {\n    vector<int> a;\n\npublic:\n    MyHashMap() : a(1000001, -1) {}\n    void put(int k, int v) {\n        a[k] = v;\n    }\n    int get(int k) {\n        return a[k];\n    }\n    void remove(int k) {\n        a[k] = -1;\n    }\n};",
+    "O(U) initialization and space for U keys, O(1) per operation",
+    "Zero bhi value hai, khaali ke liye minus one rakho.",
+    "How would sparse keys affect storage?",
+    [
+      "put(3,0)",
+      "get(3) returns 0",
+      "remove(3) then get(3) returns -1"
+    ],
+    "Direct addressing"
+  ],
+  "767": [
+    "Rearrange nonempty lowercase letters so adjacent characters differ, returning empty if impossible.",
+    "Trying permutations costs factorial time.",
+    "Fill even positions with the most frequent letter first.",
+    "More than ceil(n/2) copies lack separators. Fill remaining evens then odds in contiguous letter groups. A group crossing the wrap is shorter than the even capacity, keeping its copies apart. Start with a maximum.",
+    "class Solution {\npublic:\n    string reorganizeString(string s) {\n        int f[26] = {}, n = s.size(), i = 0;\n        for (char c : s)\n            f[c - 'a']++;\n        int j = max_element(f, f + 26) - f;\n        if (f[j] > (n + 1) / 2)\n            return \"\";\n        auto put = [&](int k) {\n            while (f[k]) {\n                if (i >= n)\n                    i = 1;\n                s[i] = 'a' + k;\n                i += 2;\n                f[k]--;\n            }\n        };\n        put(j);\n        for (int k = 0; k < 26; k++)\n            put(k);\n        return s;\n    }\n};",
+    "O(n) time, O(1) extra",
+    "Sabse zyada wala pehle alternate jagah pe rakho.",
+    "How would a larger separation change this?",
+    [
+      "aaabb",
+      "a fills positions 0,2,4",
+      "ababa"
+    ],
+    "Even-odd placement"
+  ],
+  "784": [
+    "Return every case variant of an ASCII alphanumeric string, leaving digits fixed.",
+    "Trying two options for digits creates redundant branches.",
+    "Branch twice only at letters.",
+    "Recurse unchanged then toggle the current letter for the second branch. Independent case choices generate each variant once. Restore the letter before returning so other prefixes start clean.",
+    "class Solution {\npublic:\n    vector<string> letterCasePermutation(string s) {\n        vector<string> r;\n        auto go = [&](auto&& self, int i) -> void {\n            if (i == s.size()) {\n                r.push_back(s);\n                return;\n            }\n            self(self, i + 1);\n            char c = s[i];\n            if (isalpha(c)) {\n                s[i] = islower(c) ? toupper(c) : tolower(c);\n                self(self, i + 1);\n                s[i] = c;\n            }\n        };\n        go(go, 0);\n        return r;\n    }\n};",
+    "O(n 2^L) time for L letters, O(n) extra",
+    "Digit ko chhodo, letter ke dono case lo.",
+    "How would you iterate with a bit mask?",
+    [
+      "a1B",
+      "a1 branches to B or b",
+      "a1B,a1b,A1B,A1b"
+    ],
+    "Binary case branching"
+  ],
+  "856": [
+    "Score balanced parentheses where an empty pair scores one, concatenation adds and wrapping doubles. Length at most 50.",
+    "Repeated matching scans can take quadratic time.",
+    "Only adjacent open-close pairs create points.",
+    "Each elementary pair contributes two raised to its enclosing depth because every wrapper doubles it. Decrement before scoring and skip nonempty closures.",
+    "class Solution {\npublic:\n    int scoreOfParentheses(string s) {\n        int d = 0, r = 0;\n        for (int i = 0; i < s.size(); i++)\n            if (s[i] == '(')\n                d++;\n            else {\n                d--;\n                if (s[i - 1] == '(')\n                    r += 1 << d;\n            }\n        return r;\n    }\n};",
+    "O(n) time, O(1) space",
+    "Chhoti pair gino, har bahari layer pe double karo.",
+    "How would you handle huge depths modulo a prime?",
+    [
+      "(()())",
+      "two leaves at depth 1",
+      "2+2=4"
+    ],
+    "Depth counting"
+  ],
+  "881": [
+    "Minimize boats carrying at most two people each under a weight limit. Everyone fits alone.",
+    "Enumerating possible pairings grows exponentially.",
+    "Decide the heaviest remaining passenger first.",
+    "If even the lightest exceeds remaining capacity, the heaviest must ride alone. Otherwise pair them. Exchanging their old partners leaves a feasible pair since neither exceeds the heaviest. Count a lone final person.",
+    "class Solution {\npublic:\n    int numRescueBoats(vector<int>& a, int limit) {\n        sort(a.begin(), a.end());\n        int l = 0, r = a.size() - 1, b = 0;\n        while (l <= r) {\n            if (l < r && a[l] + a[r] <= limit)\n                l++;\n            r--;\n            b++;\n        }\n        return b;\n    }\n};",
+    "O(n log n) time, O(log n) sort stack",
+    "Sabse bhaari ke saath sabse halka try karo.",
+    "Why does allowing three passengers change the proof?",
+    [
+      "3,2,2,1 limit 3",
+      "3 alone then 2 with 1",
+      "3 boats"
+    ],
+    "Opposite pointers"
+  ],
+  "907": [
+    "Sum minima of all nonempty contiguous subarrays of positive integers modulo 1000000007.",
+    "Extending every start with a running minimum takes quadratic time.",
+    "Count intervals owned by each minimum.",
+    "Pop on smaller or equal values. Previous strictly smaller and next smaller or equal bound independent start and end choices. Asymmetric ties assign each interval to its rightmost minimum. Multiply in 64 bits.",
+    "class Solution {\npublic:\n    int sumSubarrayMins(vector<int>& a) {\n        stack<int> s;\n        long long r = 0;\n        int n = a.size();\n        for (int i = 0; i <= n; i++) {\n            while (s.size() && (i == n || a[s.top()] >= a[i])) {\n                int j = s.top();\n                s.pop();\n                r = (r + 1LL * a[j] * (i - j) *\n                             (j - (s.empty() ? -1 : s.top()))) %\n                    1000000007;\n            }\n            s.push(i);\n        }\n        return r;\n    }\n};",
+    "O(n) time and space",
+    "Har minimum ke left aur right ke choices guna karo.",
+    "How would you sum subarray ranges?",
+    [
+      "3,1,2",
+      "1 owns four intervals, singles 3 and 2 remain",
+      "9"
+    ],
+    "Minimum contributions"
+  ],
+  "946": [
+    "Given push and pop permutations of distinct values, decide whether one stack can realize both orders.",
+    "Branching on every push or pop explores exponentially many schedules.",
+    "Pop whenever the next target is exposed.",
+    "Distinct values force that top to leave before another push could bury it. Drain repeatedly after each push. Leftovers mean the requested order blocked progress.",
+    "class Solution {\npublic:\n    bool validateStackSequences(vector<int>& a, vector<int>& b) {\n        stack<int> s;\n        int j = 0;\n        for (int x : a) {\n            s.push(x);\n            while (s.size() && j < b.size() && s.top() == b[j])\n                s.pop(), j++;\n        }\n        return s.empty();\n    }\n};",
+    "O(n) time and space",
+    "Top match kare toh turant nikaalte jao.",
+    "What breaks with repeated values?",
+    [
+      "push 1,2,3 pop 2,3,1",
+      "pop 2 then push 3",
+      "pop 3 and 1 gives true"
+    ],
+    "Greedy simulation"
+  ],
+  "986": [
+    "Intersect two sorted lists of disjoint closed intervals, including single-point overlaps.",
+    "Comparing every pair costs O(mn).",
+    "Advance whichever interval ends first.",
+    "Overlap runs from the later start to the earlier end if ordered. The earlier-ending interval cannot meet a later opposite interval because each list is disjoint. Keep equal boundaries.",
+    "class Solution {\npublic:\n    vector<vector<int>> intervalIntersection(vector<vector<int>>& a,\n                                             vector<vector<int>>& b) {\n        vector<vector<int>> r;\n        int i = 0, j = 0;\n        while (i < a.size() && j < b.size()) {\n            int l = max(a[i][0], b[j][0]), h = min(a[i][1], b[j][1]);\n            if (l <= h)\n                r.push_back({l, h});\n            if (a[i][1] < b[j][1])\n                i++;\n            else\n                j++;\n        }\n        return r;\n    }\n};",
+    "O(m+n) time, O(1) extra",
+    "Jo pehle khatam hua uska pointer badhao.",
+    "How would half-open intervals change the test?",
+    [
+      "[1,3],[5,7] versus [3,6]",
+      "first touch at 3 then overlap 5 to 6",
+      "[3,3],[5,6]"
+    ],
+    "Interval sweep"
+  ],
+  "992": [
+    "Count nonempty subarrays with exactly k distinct values, where k is positive and values lie in 1 through n.",
+    "Restarting a frequency table at every left edge takes quadratic time.",
+    "Subtract counts with at most k-1 from at most k.",
+    "Shrink until the distinct count fits. All suffixes then fit, giving right-left+1 choices. Decrease distinct only on the last copy leaving. Subtraction cancels smaller counts.",
+    "class Solution {\npublic:\n    int subarraysWithKDistinct(vector<int>& a, int k) {\n        auto countAtMost = [&](int b) {\n            vector<int> f(a.size() + 1);\n            int l = 0, r = 0;\n            for (int i = 0; i < a.size(); i++) {\n                if (!f[a[i]]++)\n                    b--;\n                while (b < 0)\n                    if (!--f[a[l++]])\n                        b++;\n                r += i - l + 1;\n            }\n            return r;\n        };\n        return countAtMost(k) - countAtMost(k - 1);\n    }\n};",
+    "O(n) time and space",
+    "Zyada se zyada k mein se k se ek kam wala count hatao.",
+    "Can both windows advance together?",
+    [
+      "1,2,1 k=2",
+      "at most two gives 6, at most one gives 3",
+      "3"
+    ],
+    "At-most subtraction"
+  ],
+  "1029": [
+    "Send exactly half of 2n people to each city minimizing total fares given two costs per person.",
+    "Enumerating every half-sized group is exponential.",
+    "Imagine everyone initially goes to B.",
+    "Moving someone to A changes cost by A minus B. Choose the n smallest changes since swapping any larger choice for a smaller one saves money. Compare differences, not raw fares.",
+    "class Solution {\npublic:\n    int twoCitySchedCost(vector<vector<int>>& a) {\n        sort(a.begin(), a.end(),\n             [](auto& x, auto& y) { return x[0] - x[1] < y[0] - y[1]; });\n        int r = 0;\n        for (int i = 0; i < a.size(); i++)\n            r += a[i][i >= a.size() / 2];\n        return r;\n    }\n};",
+    "O(n log n) time, O(log n) sort stack",
+    "A bhejne se kitna farak padega woh dekho.",
+    "Can selection avoid full sorting?",
+    [
+      "[10,20],[30,200]",
+      "changes -10 and -170 so second goes A",
+      "20+30=50"
+    ],
+    "Cost difference sorting"
+  ],
+  "1047": [
+    "Repeatedly erase adjacent equal pairs until none remain and return the surviving string.",
+    "Middle erasures repeatedly shift suffixes.",
+    "Only the reduced prefix end can match the next character.",
+    "Pop a matching top or append otherwise. The prefix remains reduced after each step. Remove pairs only, so three equal letters leave one.",
+    "class Solution {\npublic:\n    string removeDuplicates(string s) {\n        string r;\n        for (char c : s)\n            if (r.size() && r.back() == c)\n                r.pop_back();\n            else\n                r += c;\n        return r;\n    }\n};",
+    "O(n) time and space",
+    "Last bacha letter same ho toh dono hatao.",
+    "What if removal needs k equal letters?",
+    [
+      "abbaca",
+      "bb vanishes then aa vanishes",
+      "ca"
+    ],
+    "Cancellation stack"
+  ],
+  "1079": [
+    "Count distinct nonempty ordered strings formed from any subset of up to seven uppercase tiles, each tile usable once.",
+    "Enumerating physical tile orders repeats identical strings.",
+    "Branch once per available letter type.",
+    "Each choice creates one new nonempty prefix plus every extension using remaining counts. Decrement before recursion and restore afterward. Do not count the empty root.",
+    "class Solution {\npublic:\n    int numTilePossibilities(string s) {\n        int f[26] = {};\n        for (char c : s)\n            f[c - 'A']++;\n        auto go = [&](auto&& self) -> int {\n            int r = 0;\n            for (int& x : f)\n                if (x) {\n                    x--;\n                    r += 1 + self(self);\n                    x++;\n                }\n            return r;\n        };\n        return go(go);\n    }\n};",
+    "O(26(P+1)) time for P strings, O(n) stack",
+    "Ek jaise tiles ka count rakho, har naya prefix gino.",
+    "How would memoizing counts reduce repeated work?",
+    [
+      "AAB",
+      "A branch gives 5, B branch gives 3",
+      "8"
+    ],
+    "Frequency backtracking"
+  ],
+  "1234": [
+    "Replace the shortest substring of a QWER string of length divisible by four so each letter appears n/4 times. Zero length allowed.",
+    "Testing all intervals costs quadratic time.",
+    "Only characters outside the window are fixed.",
+    "Remove window counts from totals. If every outside count fits its quota, deficits sum to the window length so replacement works. Shrink while feasible. Check initial balance first.",
+    "class Solution {\npublic:\n    int balancedString(string s) {\n        int f[128] = {}, n = s.size(), l = 0, b = n;\n        for (char c : s)\n            f[(int)c]++;\n        auto ok = [&]() {\n            return max({f['Q'], f['W'], f['E'], f['R']}) <= n / 4;\n        };\n        if (ok())\n            return 0;\n        for (int i = 0; i < n; i++) {\n            f[(int)s[i]]--;\n            while (ok()) {\n                b = min(b, i - l + 1);\n                f[(int)s[l++]]++;\n            }\n        }\n        return b;\n    }\n};",
+    "O(n) time, O(1) space",
+    "Bahar kisi letter ka count limit se upar na ho.",
+    "How would unequal quotas work?",
+    [
+      "QQWE",
+      "hide one Q leaving QWE",
+      "length 1 by inserting R"
+    ],
+    "Outside-count window"
+  ],
+  "1248": [
+    "Count contiguous subarrays of positive integers containing exactly k odd entries for positive k.",
+    "Extending every start costs quadratic time.",
+    "Replace each odd entry with one and even with zero.",
+    "With p odds so far, each earlier prefix with p-k odds starts one valid interval after it. Seed the empty prefix and skip negative lookup indices.",
+    "class Solution {\npublic:\n    int numberOfSubarrays(vector<int>& a, int k) {\n        vector<int> f(a.size() + 1);\n        f[0] = 1;\n        int p = 0, r = 0;\n        for (int x : a) {\n            p += x % 2;\n            if (p >= k)\n                r += f[p - k];\n            f[p]++;\n        }\n        return r;\n    }\n};",
+    "O(n) time and space",
+    "Ab tak ke odd count se k ghata ke dekho.",
+    "Can two sliding windows remove the table?",
+    [
+      "1,2,1 k=1",
+      "ending contributions 1,1,2",
+      "4"
+    ],
+    "Prefix frequencies"
+  ],
+  "1283": [
+    "Find the least positive divisor making the sum of individually rounded-up positive quotients at most threshold, which is at least n.",
+    "Testing every divisor up to maximum M costs O(nM).",
+    "Larger divisors never raise the sum.",
+    "Binary search the first passing divisor. M works because every quotient rounds to one. Round each term separately with integer arithmetic and use a wide accumulator.",
+    "class Solution {\npublic:\n    int smallestDivisor(vector<int>& a, int t) {\n        int l = 1, r = *max_element(a.begin(), a.end());\n        while (l < r) {\n            int m = (l + r) / 2;\n            long long s = 0;\n            for (int x : a)\n                s += (x - 1) / m + 1;\n            if (s <= t)\n                r = m;\n            else\n                l = m + 1;\n        }\n        return l;\n    }\n};",
+    "O(n log(M+1)) time, O(1) space",
+    "Har item ko alag ceil karo, phir jodo.",
+    "How would weighted quotients change feasibility?",
+    [
+      "1,2,5,9 threshold 6",
+      "4 gives 7 and 5 gives 5",
+      "5"
+    ],
+    "First feasible divisor"
+  ],
+  "1552": [
+    "Place m balls in distinct baskets at given positions maximizing minimum pair distance, with 2 ≤ m ≤ n.",
+    "Trying all basket subsets is combinatorial.",
+    "For a candidate gap place each ball as early as possible.",
+    "Sort first. Earliest legal placement leaves at least as much room as any alternative. Smaller gaps also work, so seek the last feasible gap with upper midpoint to avoid stalling.",
+    "class Solution {\npublic:\n    int maxDistance(vector<int>& a, int m) {\n        sort(a.begin(), a.end());\n        int l = 1, r = a.back() - a[0];\n        while (l < r) {\n            int d = l + (r - l + 1) / 2, p = a[0], c = 1;\n            for (int x : a)\n                if (x - p >= d)\n                    p = x, c++;\n            if (c >= m)\n                l = d;\n            else\n                r = d - 1;\n        }\n        return l;\n    }\n};",
+    "O(n log n+n log D) time for span D, O(log n) sort stack",
+    "Pehli possible jagah pe ball rakho, gap badha ke dekho.",
+    "How would you recover chosen baskets?",
+    [
+      "1,2,3,4,7 m=3",
+      "gap 3 fits 1,4,7 but 4 fits only two",
+      "3"
+    ],
+    "Greedy spacing search"
+  ],
+  "1593": [
+    "Split a string of at most 16 letters into the most nonempty contiguous pieces with pairwise distinct text.",
+    "Checking all cut masks rebuilds duplicate sets repeatedly.",
+    "Every remaining character adds at most one piece.",
+    "Try unused prefixes and maintain a set for the current path only. Prune if even all singletons cannot improve the best complete split. Erase by value after recursion since insertions may rehash.",
+    "class Solution {\npublic:\n    int maxUniqueSplit(string s) {\n        int n = s.size(), b = 0;\n        unordered_set<string> u;\n        auto go = [&](auto&& self, int i) -> void {\n            int k = u.size();\n            if (k + n - i <= b)\n                return;\n            if (i == n) {\n                b = k;\n                return;\n            }\n            for (int j = i; j < n; j++) {\n                string t = s.substr(i, j - i + 1);\n                if (u.insert(t).second) {\n                    self(self, j + 1);\n                    u.erase(t);\n                }\n            }\n        };\n        go(go, 0);\n        return b;\n    }\n};",
+    "Expected O(n 2^n) time upper bound, O(n) live extra space",
+    "Bache letters se bhi best na toot sake toh ruk jao.",
+    "How would you return an optimal split?",
+    [
+      "abab",
+      "four singles repeat, try a then b then ab",
+      "3"
+    ],
+    "Branch and bound"
+  ],
+  "1658": [
+    "Remove positive numbers from either end to subtract exactly x in minimum operations, returning -1 if impossible.",
+    "Trying every prefix and suffix length costs quadratic time.",
+    "Maximize the untouched middle with sum total minus x.",
+    "Positive entries let us shrink whenever the sum exceeds target because extension cannot reduce it. Reject negative targets. A zero target keeps an empty middle. Subtract longest length from n.",
+    "class Solution {\npublic:\n    int minOperations(vector<int>& a, int x) {\n        int t = accumulate(a.begin(), a.end(), 0) - x;\n        if (t < 0)\n            return -1;\n        int l = 0, s = 0, b = t ? -1 : 0;\n        for (int i = 0; i < a.size(); i++) {\n            s += a[i];\n            while (s > t)\n                s -= a[l++];\n            if (s == t)\n                b = max(b, i - l + 1);\n        }\n        return b < 0 ? -1 : int(a.size()) - b;\n    }\n};",
+    "O(n) time, O(1) space",
+    "Jo beech mein bachega usko sabse lamba rakho.",
+    "How would negative numbers change the method?",
+    [
+      "1,1,4,2,3 x=5",
+      "keep 1,1,4 totaling 6",
+      "2 removals"
+    ],
+    "Complement window"
+  ],
+  "1870": [
+    "Find minimum positive integer speed meeting a deadline with at most two decimals. Trains after the first depart at whole hours. Return -1 if impossible. Valid answers are at most ten million.",
+    "Trying every speed repeats route scans.",
+    "Round durations up except on the final leg.",
+    "Faster speeds never delay arrival. Convert deadline to hundredths and multiply by speed for an exact final comparison. Check the upper bound before searching and use 64-bit products.",
+    "class Solution {\npublic:\n    int minSpeedOnTime(vector<int>& a, double hour) {\n        long long h = llround(hour * 100);\n        auto ok = [&](int v) {\n            long long t = 0;\n            for (int i = 0; i + 1 < a.size(); i++)\n                t += (a[i] - 1) / v + 1;\n            return 100LL * a.back() <= (h - 100 * t) * v;\n        };\n        int l = 1, r = 10000000;\n        if (!ok(r))\n            return -1;\n        while (l < r) {\n            int m = (l + r) / 2;\n            if (ok(m))\n                r = m;\n            else\n                l = m + 1;\n        }\n        return l;\n    }\n};",
+    "O(n log 10000000) time, O(1) space",
+    "Aakhri train ke baad wait nahi hai.",
+    "What changes for half-hour departures?",
+    [
+      "1,3,2 hour 2.70",
+      "speed 2 takes 4, speed 3 takes 2.666…",
+      "3"
+    ],
+    "Travel-time search"
+  ],
+  "2226": [
+    "Split candy piles among k children for maximum equal integer shares. Each share comes from one pile. Leftovers allowed, return zero if needed.",
+    "Testing every size up to maximum M costs O(nM).",
+    "Count complete shares per pile separately.",
+    "Floor division counts independent shares because scraps cannot merge. Counts fall as size rises. Search with upper midpoint and zero fallback to avoid division by zero. Use 64-bit counts.",
+    "class Solution {\npublic:\n    int maximumCandies(vector<int>& a, long long k) {\n        int l = 0, r = *max_element(a.begin(), a.end());\n        while (l < r) {\n            int m = (l + r + 1) / 2;\n            long long c = 0;\n            for (int x : a)\n                c += x / m;\n            if (c >= k)\n                l = m;\n            else\n                r = m - 1;\n        }\n        return l;\n    }\n};",
+    "O(n log(M+1)) time, O(1) space",
+    "Bache tukde alag rakho, poore hisse gino.",
+    "What if leftover pieces could merge?",
+    [
+      "5,8,6 k=3",
+      "size 5 gives three shares, 6 gives two",
+      "5"
+    ],
+    "Last feasible share"
+  ]
+}

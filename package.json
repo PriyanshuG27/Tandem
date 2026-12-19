@@ -1,0 +1,1 @@
+{"name":"tandem-study","private":true,"type":"module","engines":{"node":"22.x"},"scripts":{"build":"node build.mjs","test":"node test.mjs && node verify.mjs"},"dependencies":{"pg":"^8.16.3"}}

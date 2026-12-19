@@ -1,0 +1,172 @@
+{
+  "105": [
+    "Rebuild a binary tree from valid preorder and inorder arrays containing the same distinct values. Preserve both traversal orders.",
+    "Search each inorder interval linearly for its root. A skewed tree can force quadratic scanning.",
+    "Preorder names the root first. Inorder tells you which nodes belong on either side.",
+    "Map each value to its inorder index. A call consumes exactly the preorder block for its half-open inorder interval. Take the next root and split around its index. Build left first because its entire block precedes the right block. Empty intervals must consume nothing.",
+    "class Solution {\npublic:\n    TreeNode* buildTree(vector<int>& pre, vector<int>& in) {\n        unordered_map<int, int> pos;\n        int n = in.size(), i = 0;\n        for (int j = 0; j < n; ++j)\n            pos[in[j]] = j;\n        function<TreeNode*(int, int)> build = [&](int l, int r) -> TreeNode* {\n            if (l >= r)\n                return nullptr;\n            auto u = new TreeNode(pre[i++]);\n            int m = pos[u->val];\n            u->left = build(l, m);\n            u->right = build(m + 1, r);\n            return u;\n        };\n        return build(0, n);\n    }\n};",
+    "O(n) expected time and O(n) auxiliary space including recursion.",
+    "Preorder se root uthao, inorder mein uski jagah se dono hisse milenge.",
+    "Why can repeated values make reconstruction ambiguous?",
+    [
+      "Input preorder [3,1,2,5], inorder [1,2,3,5].",
+      "Root 3 splits inorder into [1,2] and [5].",
+      "Root 1 takes 2 on its right, then 5 starts the other subtree.",
+      "Output tree [3,1,5,null,2]."
+    ],
+    "Preorder cursor and inorder split"
+  ],
+  "106": [
+    "Construct the binary tree whose inorder and postorder traversals match two given valid arrays of distinct values.",
+    "Scan each inorder slice for the last postorder value and copy the resulting slices. Chains can cost quadratic time.",
+    "Walk postorder backward and identify which subtree follows the root.",
+    "Index inorder values once. The backward cursor supplies the root of each nonempty interval. Its inorder index divides the two child ranges. Reversed postorder visits root, right, left, so constructing the left child first would consume values from the wrong subtree.",
+    "class Solution {\npublic:\n    TreeNode* buildTree(vector<int>& in, vector<int>& post) {\n        unordered_map<int, int> pos;\n        int n = in.size(), i = n - 1;\n        for (int j = 0; j < n; ++j)\n            pos[in[j]] = j;\n        function<TreeNode*(int, int)> build = [&](int l, int r) -> TreeNode* {\n            if (l >= r)\n                return nullptr;\n            auto u = new TreeNode(post[i--]);\n            int m = pos[u->val];\n            u->right = build(m + 1, r);\n            u->left = build(l, m);\n            return u;\n        };\n        return build(0, n);\n    }\n};",
+    "O(n) expected time and O(n) extra space including the stack.",
+    "Postorder ko ulta padho toh root ke turant baad daaya hissa aata hai.",
+    "Can an explicit stack reconstruct a chain without recursive calls?",
+    [
+      "Input inorder [2,4,5,6], postorder [2,5,6,4].",
+      "Read 4 last and split at inorder index 1.",
+      "Build right root 6 with left child 5, then left root 2.",
+      "Output tree [4,2,6,null,null,5]."
+    ],
+    "Reverse postorder reconstruction"
+  ],
+  "114": [
+    "Rewire a possibly empty binary tree in place into its preorder chain using the original nodes. Clear every left link and use right links for next.",
+    "Collect preorder pointers and reconnect them afterward. This saves all n pointers before rewiring.",
+    "Where can you park the old right subtree while the left subtree moves forward?",
+    "For each node with a left child, find the rightmost node of its left subtree. Its empty right slot can hold the old right subtree, which preorder reaches after all left-side work. Move the left subtree right and clear the left link. Save the old right side before overwriting it.",
+    "class Solution {\npublic:\n    void flatten(TreeNode* root) {\n        for (auto u = root; u; u = u->right) {\n            if (!u->left)\n                continue;\n            auto p = u->left;\n            while (p->right)\n                p = p->right;\n            p->right = u->right;\n            u->right = u->left;\n            u->left = nullptr;\n        }\n    }\n};",
+    "O(n) time since predecessor scans cover disjoint right spines. O(1) extra space.",
+    "Purana daaya hissa pehle baaye subtree ke sabse daaye node se jod do.",
+    "How would reverse preorder support a recursive solution with one saved pointer?",
+    [
+      "Input tree [1,2,5,3,4].",
+      "Attach 5 after 4 and move 2 to the right of 1.",
+      "At 2 attach 4 after 3 and clear the left link.",
+      "Output right chain 1 -> 2 -> 3 -> 4 -> 5."
+    ],
+    "Preorder pointer splicing"
+  ],
+  "513": [
+    "Find the leftmost value on the deepest occupied level of a nonempty binary tree. A node may have only a right child.",
+    "Store every level and read the first item of the last one. This retains the entire tree's values.",
+    "Can you order each level so the desired node leaves the queue last?",
+    "Enqueue right children before left children. Processing parents from right to left also orders the next level from right to left. The last dequeue therefore lands at the deepest leftmost node. Following left pointers alone may miss a deeper right subtree.",
+    "class Solution {\npublic:\n    int findBottomLeftValue(TreeNode* root) {\n        queue<TreeNode*> q;\n        q.push(root);\n        int last = 0;\n        while (!q.empty()) {\n            auto u = q.front();\n            q.pop();\n            last = u->val;\n            if (u->right)\n                q.push(u->right);\n            if (u->left)\n                q.push(u->left);\n        }\n        return last;\n    }\n};",
+    "O(n) time and O(w) space for maximum level size w.",
+    "Daaya bachcha pehle daalo, sabse neeche ka baaya node aakhri mein niklega.",
+    "How would a left-first DFS decide when to replace the answer?",
+    [
+      "Input tree [1,2,3,null,null,4,5].",
+      "Visit 1 and queue [3,2].",
+      "After that level the queue holds [5,4].",
+      "The last pop is 4, so output 4."
+    ],
+    "Right-first BFS"
+  ],
+  "589": [
+    "Visit an ordered N-ary tree in preorder, returning each value before all its children, left to right. An empty tree gives [].",
+    "Build a list per subtree and concatenate child lists. On a chain each value gets copied through every ancestor.",
+    "Which child should be on top when you finish pushing siblings?",
+    "Keep roots of pending subtrees on a stack. Emit the top root immediately and push its children in reverse order. The first child and all its descendants now run before the second child. Pushing left to right would mirror the traversal.",
+    "class Solution {\npublic:\n    vector<int> preorder(Node* root) {\n        vector<int> out;\n        stack<Node*> st;\n        if (root)\n            st.push(root);\n        while (!st.empty()) {\n            auto u = st.top();\n            st.pop();\n            out.push_back(u->val);\n            auto& c = u->children;\n            for (auto i = c.rbegin(); i != c.rend(); ++i)\n                st.push(*i);\n        }\n        return out;\n    }\n};",
+    "O(n) time and O(n) auxiliary space for pending siblings.",
+    "Pehle bachche ko sabse aakhir mein push karo, tabhi woh pehle niklega.",
+    "How could a child index per ancestor reduce memory on very wide trees?",
+    [
+      "Input 1 has children [2,3] and 2 has child 4.",
+      "Emit 1 and push 3 then 2.",
+      "Pop 2 and push 4 above 3.",
+      "Output [1,2,4,3]."
+    ],
+    "Iterative preorder"
+  ],
+  "590": [
+    "Return the postorder of a possibly empty N-ary tree. Finish each ordered child subtree from left to right before its parent.",
+    "Merge separate child result vectors into a fresh vector per node. Copying long paths can take quadratic time.",
+    "Read the desired order backward. Where does the parent appear?",
+    "Collect roots first, traversing sibling subtrees from right to left. A stack does that when children are pushed in their given order. Reversing the entire result restores left-to-right subtrees and puts every parent last. Reversing the push order too would swap siblings.",
+    "class Solution {\npublic:\n    vector<int> postorder(Node* root) {\n        vector<int> out;\n        stack<Node*> st;\n        if (root)\n            st.push(root);\n        while (!st.empty()) {\n            Node* u = st.top();\n            st.pop();\n            out.push_back(u->val);\n            for (auto v : u->children)\n                st.push(v);\n        }\n        reverse(out.begin(), out.end());\n        return out;\n    }\n};",
+    "O(n) time and O(n) extra space.",
+    "Bachchon ko seedhe kram mein push karo aur poori list ant mein palat do.",
+    "How would you stream the answers without a final reversal?",
+    [
+      "Input 8 has children [5,6] and 5 has child 2.",
+      "Record 8 and push 5 then 6.",
+      "The stack produces 6,5,2 next.",
+      "Reverse [8,6,5,2] for output [2,5,6,8]."
+    ],
+    "Reversed preorder"
+  ],
+  "637": [
+    "Return the mean value at each depth of a nonempty binary tree, starting at the root. Node values can span signed 32-bit integers.",
+    "Rescan from the root for each depth to collect its values. A chain forces quadratic work.",
+    "The queue size before a level starts is its denominator.",
+    "At each round the queue contains exactly one depth. Freeze its size, sum those nodes and append their children for the next round. Using a changing queue size mixes depths. A double accumulator avoids integer overflow and preserves fractional means.",
+    "class Solution {\npublic:\n    vector<double> averageOfLevels(TreeNode* root) {\n        queue<TreeNode*> q;\n        q.push(root);\n        vector<double> ans;\n        while (!q.empty()) {\n            int n = q.size();\n            double sum = 0;\n            for (int i = 0; i < n; ++i) {\n                auto u = q.front();\n                q.pop();\n                sum += u->val;\n                if (u->left)\n                    q.push(u->left);\n                if (u->right)\n                    q.push(u->right);\n            }\n            ans.push_back(sum / n);\n        }\n        return ans;\n    }\n};",
+    "O(n) time and O(w) auxiliary space for maximum level size w.",
+    "Level shuru hote hi nodes gin lo, baad mein naye bachche bhi queue mein honge.",
+    "How would you calculate each level's variance in one traversal?",
+    [
+      "Input tree [4,2,7,null,3].",
+      "Depth 0 gives 4/1 = 4.",
+      "Depth 1 gives 9/2 = 4.5 and leaves 3 queued.",
+      "Output [4,4.5,3]."
+    ],
+    "Level-order aggregation"
+  ],
+  "662": [
+    "Find the largest inclusive span between occupied endpoints on one binary-tree level. Count internal missing slots. The answer fits a signed 32-bit integer.",
+    "Expand every missing node into two placeholders. Two distant branches can require exponentially many slots.",
+    "Give existing nodes the positions they would have in a full tree.",
+    "Store positions in left-to-right order. Subtract the first position on each level before doubling for the children. This shifts all children equally, preserving gaps while preventing deep chains from overflowing. The last normalized position plus one gives width, even when few nodes exist.",
+    "class Solution {\npublic:\n    int widthOfBinaryTree(TreeNode* root) {\n        queue<pair<TreeNode*, long long>> q;\n        q.push({root, 0});\n        int best = 0;\n        while (!q.empty()) {\n            auto base = q.front().second;\n            for (int n = q.size(); n; --n) {\n                auto [u, i] = q.front();\n                q.pop();\n                i -= base;\n                best = max(best, int(i + 1));\n                if (u->left)\n                    q.push({u->left, 2 * i});\n                if (u->right)\n                    q.push({u->right, 2 * i + 1});\n            }\n        }\n        return best;\n    }\n};",
+    "O(n) time and O(w) space for w actual nodes on the busiest level.",
+    "Har level ka pehla index ghata do, beech ka faasla wahi rahega.",
+    "How could DFS compute widths using the first position at each depth?",
+    [
+      "Input tree [1,2,3,4,null,null,7].",
+      "The root has position 0 and its children occupy 0 and 1.",
+      "Nodes 4 and 7 occupy 0 and 3, spanning two empty slots.",
+      "Output 4."
+    ],
+    "Normalized positional BFS"
+  ],
+  "958": [
+    "Check whether a binary tree fills every level before the last completely and occupies the last level from the left without gaps.",
+    "Compute the height and examine every possible slot down to it. Sparse trees waste exponential work on empty positions.",
+    "What may legally follow the first missing slot in level order?",
+    "Queue both child slots of each real node, including nulls. Breadth-first order lists slots from left to right. Completeness means occupied slots form a prefix, so any real node after a gap fails. Never expand a null slot or the search will never finish.",
+    "class Solution {\npublic:\n    bool isCompleteTree(TreeNode* root) {\n        queue<TreeNode*> q;\n        q.push(root);\n        bool gap = false;\n        while (!q.empty()) {\n            auto u = q.front();\n            q.pop();\n            if (!u) {\n                gap = true;\n                continue;\n            }\n            if (gap)\n                return false;\n            q.push(u->left);\n            q.push(u->right);\n        }\n        return true;\n    }\n};",
+    "O(n) time and O(w) space for maximum level size w.",
+    "Pehli khaali jagah ke baad koi bhi asli node mila toh tree incomplete hai.",
+    "Can you check completeness with a node count and array indices instead?",
+    [
+      "Input tree [1,2,3,4,null,6].",
+      "Visit 1,2,3 and queue their remaining slots [4,null,6,null].",
+      "After 4 the first null sets gap=true.",
+      "Seeing 6 after that gap gives output false."
+    ],
+    "BFS gap detection"
+  ],
+  "993": [
+    "For distinct values x and y present in a binary tree of unique values, decide whether they lie at equal depth with different parents.",
+    "Build and store both complete root paths by copying each partial path at every descent. Deep paths cause quadratic copying.",
+    "Compare parent pointers for targets discovered in the same round.",
+    "Process one whole level at a time and record which parents have a target child. Once either appears, both must appear in this round under different parents. Wait until the level ends before rejecting a missing partner. A root target cannot have a cousin.",
+    "class Solution {\npublic:\n    bool isCousins(TreeNode* root, int x, int y) {\n        queue<TreeNode*> q;\n        q.push(root);\n        while (!q.empty()) {\n            TreeNode *a = nullptr, *b = nullptr;\n            for (int n = q.size(); n; --n) {\n                auto u = q.front();\n                q.pop();\n                for (auto v : {u->left, u->right})\n                    if (v) {\n                        if (v->val == x)\n                            a = u;\n                        if (v->val == y)\n                            b = u;\n                        q.push(v);\n                    }\n            }\n            if (a || b)\n                return a && b && a != b;\n        }\n        return false;\n    }\n};",
+    "O(n) time and O(w) space for maximum level size w.",
+    "Dono ek hi level par milen toh unke maa-baap bhi alag hone chahiye.",
+    "What would you precompute for thousands of cousin queries?",
+    [
+      "Input [1,2,3,4,null,null,5], x=4, y=5.",
+      "Root children 2 and 3 match neither target.",
+      "In the next round 4 belongs to 2 and 5 to 3.",
+      "Different parents at equal depth give output true."
+    ],
+    "Level-order parent tracking"
+  ]
+}

@@ -1,0 +1,1042 @@
+{
+  "5": [
+    "Return any longest contiguous palindrome in a nonempty string.",
+    "Checking all substrings independently takes cubic time.",
+    "Every palindrome has a character or gap center.",
+    "Expand while endpoints match. Every palindrome appears at its center, so keep the longest bounds. Check both parities and slice only once.",
+    "class Solution {\npublic:\n    string longestPalindrome(string s) {\n        int n = s.size(), a = 0, b = 0;\n        for (int i = 0; i < n; i++)\n            for (int j : {i, i + 1})\n                for (int l = i, r = j; l >= 0 && r < n && s[l] == s[r];\n                     l--, r++)\n                    if (r - l + 1 > b)\n                        a = l, b = r - l + 1;\n        return s.substr(a, b);\n    }\n};",
+    "O(n²) time and O(1) auxiliary space",
+    "Beech se dono taraf badho, gap bhi dekho.",
+    "Can radii be reused for linear time?",
+    [
+      "cbbd",
+      "gap between b letters expands once",
+      "bb"
+    ],
+    "Center expansion"
+  ],
+  "10": [
+    "Match the entire text against a valid pattern where dot matches one character and star repeats the preceding atom zero or more times.",
+    "Backtracking over repetition counts revisits prefix pairs.",
+    "Zero copies remove two pattern symbols.",
+    "For star, skip the atom-star pair or consume one matching character while retaining the pair. Ordinary atoms use the diagonal. Process empty text too for optional groups.",
+    "class Solution {\npublic:\n    bool isMatch(string s, string p) {\n        int m = s.size(), n = p.size();\n        vector<vector<int>> d(m + 1, vector<int>(n + 1));\n        d[0][0] = 1;\n        for (int i = 0; i <= m; i++)\n            for (int j = 1; j <= n; j++) {\n                bool star = p[j - 1] == '*';\n                char c = p[j - 1 - star];\n                bool ok = i && (c == '.' || c == s[i - 1]);\n                d[i][j] = star ? d[i][j - 2] || (ok && d[i - 1][j])\n                               : ok && d[i - 1][j - 1];\n            }\n        return d[m][n];\n    }\n};",
+    "O((m+1)(n+1)) time and space",
+    "Star akela nahi, pichhle atom ke saath hatao.",
+    "How would a one-or-more operator work?",
+    [
+      "aab, c*a*b",
+      "skip c*, repeat a twice, match b",
+      "true"
+    ],
+    "Regex prefix DP"
+  ],
+  "44": [
+    "Match an entire string against a pattern where ? consumes one character and * consumes any sequence including empty.",
+    "Trying every star length branches exponentially.",
+    "A star may disappear or absorb one more character.",
+    "Use prefix matches. Star takes left for empty or above to keep consuming. Other tokens require a diagonal match. Only leading stars can match empty text.",
+    "class Solution {\npublic:\n    bool isMatch(string s, string p) {\n        int m = s.size(), n = p.size();\n        vector<vector<bool>> d(m + 1, vector<bool>(n + 1));\n        d[0][0] = true;\n        for (int i = 0; i <= m; i++)\n            for (int j = 1; j <= n; j++)\n                if (p[j - 1] == '*')\n                    d[i][j] = d[i][j - 1] || (i && d[i - 1][j]);\n                else\n                    d[i][j] = i && d[i - 1][j - 1] &&\n                              (p[j - 1] == '?' || p[j - 1] == s[i - 1]);\n        return d[m][n];\n    }\n};",
+    "O((m+1)(n+1)) time and space",
+    "Star ko khaali rakho ya ek aur letter do.",
+    "Can one row hold the table?",
+    [
+      "adceb, *a*b",
+      "first star empty, second takes dce",
+      "true"
+    ],
+    "Wildcard prefix DP"
+  ],
+  "96": [
+    "Count structurally distinct binary search trees using keys 1 through n exactly once, with n at most 19.",
+    "Building every tree takes exponential output space.",
+    "A root fixes the sizes of both subtrees.",
+    "For each root multiply independent left and right counts, then sum across roots. Consecutive key ranges of equal size have equal counts. An empty subtree contributes one choice.",
+    "class Solution {\npublic:\n    int numTrees(int n) {\n        vector<int> d(n + 1);\n        d[0] = 1;\n        for (int i = 1; i <= n; i++)\n            for (int j = 0; j < i; j++)\n                d[i] += d[j] * d[i - 1 - j];\n        return d[n];\n    }\n};",
+    "O(n²) time and O(n) space",
+    "Har root pe left aur right ke tareeke multiply karo.",
+    "How would a height limit change the state?",
+    [
+      "n=3",
+      "root choices contribute 2,1,2",
+      "5"
+    ],
+    "Catalan DP"
+  ],
+  "97": [
+    "Can two strings interleave into a target while preserving each source's internal order and using every character?",
+    "Branching on equal next letters repeats suffix states.",
+    "Consumed lengths determine target position.",
+    "A reachable prefix ends with a matching character from either source. Update left to right so left is current and above is previous. Reject length mismatch first.",
+    "class Solution {\npublic:\n    bool isInterleave(string a, string b, string c) {\n        int m = a.size(), n = b.size();\n        if (m + n != c.size())\n            return false;\n        vector<int> d(n + 1);\n        d[0] = 1;\n        for (int i = 0; i <= m; i++)\n            for (int j = 0; j <= n; j++)\n                if (i || j)\n                    d[j] = (i && d[j] && a[i - 1] == c[i + j - 1]) ||\n                           (j && d[j - 1] && b[j - 1] == c[i + j - 1]);\n        return d[n];\n    }\n};",
+    "O((m+1)(n+1)) time and O(n+1) space",
+    "Dono se kitne liye, unka sum target index hai.",
+    "How would you count valid interleavings?",
+    [
+      "ab, ac, aabc",
+      "take a from each then b then c",
+      "true"
+    ],
+    "Prefix reachability"
+  ],
+  "121": [
+    "Maximize profit from at most one buy followed by one later sale in a daily price array.",
+    "Checking all day pairs takes quadratic time.",
+    "For each sale find the cheapest earlier buy.",
+    "Maintain the running low and best spread. Updating the low first permits a harmless zero gain. A falling market should return zero.",
+    "class Solution {\npublic:\n    int maxProfit(vector<int>& p) {\n        int low = INT_MAX, r = 0;\n        for (int x : p)\n            low = min(low, x), r = max(r, x - low);\n        return r;\n    }\n};",
+    "O(n) time and O(1) space",
+    "Aaj bechna ho toh ab tak ka sabse sasta daam dekho.",
+    "How would you return trading dates?",
+    [
+      "[7,1,5,3,6]",
+      "buy at 1 and sell at 6",
+      "5"
+    ],
+    "Prefix minimum"
+  ],
+  "122": [
+    "Maximize trading profit with unlimited transactions, holding at most one share and paying no fees.",
+    "Enumerating buy and sell schedules is exponential.",
+    "Split a long holding into daily changes.",
+    "Consecutive gains telescope to one valley-to-peak profit. Every positive change can be captured and negative changes skipped. Ignore flat days.",
+    "class Solution {\npublic:\n    int maxProfit(vector<int>& p) {\n        int r = 0;\n        for (int i = 1; i < p.size(); i++)\n            r += max(0, p[i] - p[i - 1]);\n        return r;\n    }\n};",
+    "O(n) time and O(1) space",
+    "Har chadhaav ka fayda jodo.",
+    "Why does a fee break this rule?",
+    [
+      "[1,4,2,6]",
+      "gain 3 then 4",
+      "7"
+    ],
+    "Positive differences"
+  ],
+  "123": [
+    "Maximize profit using at most two nonoverlapping stock transactions. Sell before buying again.",
+    "Enumerating four dates takes quartic time.",
+    "Track the balance after each buy and sale.",
+    "A second buy can spend the first profit. Update states backward so each uses yesterday's predecessor. Initialize sale balances to zero to allow fewer trades.",
+    "class Solution {\npublic:\n    int maxProfit(vector<int>& p) {\n        int a = INT_MIN, b = 0, c = INT_MIN, d = 0;\n        for (int x : p) {\n            d = max(d, c + x);\n            c = max(c, b - x);\n            b = max(b, a + x);\n            a = max(a, -x);\n        }\n        return d;\n    }\n};",
+    "O(n) time and O(1) space",
+    "Pehle profit ko doosri khareed mein lagao.",
+    "How would you generalize to k trades?",
+    [
+      "[3,5,1,7]",
+      "earn 2 then 6",
+      "8"
+    ],
+    "Four-state trading DP"
+  ],
+  "132": [
+    "Minimize cuts splitting a nonempty string into contiguous palindromes.",
+    "Trying every cut subset takes exponential time.",
+    "Choose the final palindromic piece of each prefix.",
+    "Process right endpoints in order. Matching ends enclose a palindrome if the inside is palindromic or shorter than two. Minimize piece count using earlier prefixes, then subtract one for cuts.",
+    "class Solution {\npublic:\n    int minCut(string s) {\n        int n = s.size();\n        vector<vector<bool>> p(n, vector<bool>(n));\n        vector<int> d(n + 1, n);\n        d[0] = 0;\n        for (int j = 0; j < n; j++)\n            for (int i = 0; i <= j; i++)\n                if (s[i] == s[j] && (j - i < 2 || p[i + 1][j - 1]))\n                    p[i][j] = true, d[j + 1] = min(d[j + 1], d[i] + 1);\n        return d[n] - 1;\n    }\n};",
+    "O(n²) time and space",
+    "Aakhri palindrome pakdo, baaki prefix ka jawab lo.",
+    "How can center expansion save space?",
+    [
+      "aab",
+      "aa and b form two pieces",
+      "1"
+    ],
+    "Palindrome prefix DP"
+  ],
+  "133": [
+    "Deep-copy the connected undirected graph reachable from a given node, preserving neighbor lists. Input may be null.",
+    "Copying per path duplicates shared nodes and loops on cycles.",
+    "Map original pointers to new pointers.",
+    "Register each clone before visiting neighbors so back edges reuse it. Append cloned pointers only and preserve neighbor order.",
+    "class Solution {\npublic:\n    Node* cloneGraph(Node* node) {\n        unordered_map<Node*, Node*> m;\n        function<Node*(Node*)> f = [&](Node* u) -> Node* {\n            if (!u)\n                return nullptr;\n            if (m.count(u))\n                return m[u];\n            Node* v = m[u] = new Node(u->val);\n            for (auto w : u->neighbors)\n                v->neighbors.push_back(f(w));\n            return v;\n        };\n        return f(node);\n    }\n};",
+    "Expected O(V+E) time and O(V) auxiliary space",
+    "Pehle copy ka address likh lo.",
+    "What if labels repeat?",
+    [
+      "1↔2",
+      "copy 2 points back to existing copy 1",
+      "new 1↔new 2"
+    ],
+    "Graph cloning"
+  ],
+  "136": [
+    "Find the unique integer occurring once in a nonempty array where every other value occurs twice. Use linear time and constant extra space.",
+    "A frequency map takes linear extra memory.",
+    "XOR of equal values is zero.",
+    "Fold XOR from zero. Associativity and commutativity let matching pairs cancel regardless of order. Negative values cancel too, so avoid sign-based special cases.",
+    "class Solution {\npublic:\n    int singleNumber(vector<int>& a) {\n        int r = 0;\n        for (int x : a)\n            r ^= x;\n        return r;\n    }\n};",
+    "O(n) time and O(1) space",
+    "Jodi XOR se gayab ho jaati hai.",
+    "How would you isolate two singletons?",
+    [
+      "[4,1,2,1,2]",
+      "ones and twos cancel",
+      "4"
+    ],
+    "XOR cancellation"
+  ],
+  "174": [
+    "Minimize initial health to traverse a signed dungeon from top left to bottom right moving right or down. Health must always stay positive.",
+    "Enumerating paths to measure worst deficits is exponential.",
+    "Ask how much health is needed on entry.",
+    "Take the cheaper successor requirement and subtract the current room's effect. Clamp to one even in healing rooms. Seed the exit with one required health after the final room.",
+    "class Solution {\npublic:\n    int calculateMinimumHP(vector<vector<int>>& g) {\n        int n = g[0].size();\n        vector<int> d(n + 1, INT_MAX);\n        d[n - 1] = 1;\n        for (int i = int(g.size()) - 1; i >= 0; i--)\n            for (int j = n - 1; j >= 0; j--)\n                d[j] = max(1, min(d[j], d[j + 1]) - g[i][j]);\n        return d[0];\n    }\n};",
+    "O(mn) time and O(n) space",
+    "Manzil se ulta health ka hisaab lagao.",
+    "Why can maximizing final health fail?",
+    [
+      "[[-2,-3,3]]",
+      "entry requirements backward are 1,4,6",
+      "6"
+    ],
+    "Reverse survival DP"
+  ],
+  "191": [
+    "Count one bits in the binary representation of a positive 32-bit signed integer.",
+    "Inspecting every bit also visits zeros.",
+    "Compare a number with one less.",
+    "Subtracting one flips the lowest set bit and trailing zeros. AND with the original clears exactly that set bit. Stop at zero before subtracting again.",
+    "class Solution {\npublic:\n    int hammingWeight(int n) {\n        int r = 0;\n        while (n) {\n            n &= n - 1;\n            r++;\n        }\n        return r;\n    }\n};",
+    "O(popcount(n)) time and O(1) space",
+    "Har baar sabse daayi wali ek bit hatao.",
+    "How could a byte lookup table speed repeated queries?",
+    [
+      "n=11 (1011)",
+      "1011→1010→1000→0000",
+      "3"
+    ],
+    "Kernighan bit count"
+  ],
+  "309": [
+    "Maximize profit holding at most one share with unlimited trades and no buying the day after selling.",
+    "Recursive daily choices revisit identical states.",
+    "Buying today uses cash from two days ago.",
+    "Track best cash and holding balance. Sell yesterday's holding or stay flat. Buy from delayed cash to enforce cooldown. Save old cash before overwriting.",
+    "class Solution {\npublic:\n    int maxProfit(vector<int>& p) {\n        int cash = 0, hold = INT_MIN, prev = 0;\n        for (int x : p) {\n            int old = cash;\n            cash = max(cash, hold + x);\n            hold = max(hold, prev - x);\n            prev = old;\n        }\n        return cash;\n    }\n};",
+    "O(n) time and O(1) space",
+    "Kal becha toh aaj khareedna mana hai.",
+    "How would a week-long cooldown work?",
+    [
+      "[1,2,3,0,2]",
+      "sell at 2, rest, buy at 0 and sell at 2",
+      "3"
+    ],
+    "Cooldown DP"
+  ],
+  "310": [
+    "Return every root minimizing maximum depth in an unweighted tree.",
+    "BFS from every root costs quadratic time.",
+    "The middle of a diameter survives longest.",
+    "Removing one full leaf layer shortens longest paths at both ends equally, preserving centers. Stop at one or two vertices and handle a singleton.",
+    "class Solution {\npublic:\n    vector<int> findMinHeightTrees(int n, vector<vector<int>>& e) {\n        if (n == 1)\n            return {0};\n        vector<vector<int>> g(n);\n        vector<int> d(n), q;\n        for (auto& v : e) {\n            int a = v[0], b = v[1];\n            g[a].push_back(b);\n            g[b].push_back(a);\n            d[a]++;\n            d[b]++;\n        }\n        for (int i = 0; i < n; i++)\n            if (d[i] == 1)\n                q.push_back(i);\n        while (n > 2) {\n            n -= q.size();\n            vector<int> t;\n            for (int u : q)\n                for (int v : g[u])\n                    if (--d[v] == 1)\n                        t.push_back(v);\n            q.swap(t);\n        }\n        return q;\n    }\n};",
+    "O(n) time and space",
+    "Puri layer ek saath hatao.",
+    "How could two BFS passes find centers?",
+    [
+      "0–1–2–3",
+      "remove 0 and 3",
+      "[1,2]"
+    ],
+    "Leaf peeling"
+  ],
+  "312": [
+    "Burst all balloons maximizing coins from each value times its current neighbors, with missing neighbors worth one.",
+    "Trying every burst order is factorial.",
+    "Choose the last balloon in an open interval.",
+    "The last balloon sees fixed boundaries. Until then it separates independent left and right bursts. Pad both sides with ones and exclude those sentinels from choices.",
+    "class Solution {\npublic:\n    int maxCoins(vector<int>& a) {\n        vector<int> b{1};\n        b.insert(b.end(), a.begin(), a.end());\n        b.push_back(1);\n        int n = b.size();\n        vector<vector<int>> d(n, vector<int>(n));\n        for (int i = n - 3; i >= 0; i--)\n            for (int j = i + 2; j < n; j++)\n                for (int k = i + 1; k < j; k++)\n                    d[i][j] =\n                        max(d[i][j], d[i][k] + d[k][j] + b[i] * b[k] * b[j]);\n        return d[0][n - 1];\n    }\n};",
+    "O(n³) time and O(n²) space",
+    "Pehla nahi, aakhri balloon socho.",
+    "How would you recover a burst order?",
+    [
+      "[3,1,5]",
+      "burst 1 then 3 then 5 for 15+15+5",
+      "35"
+    ],
+    "Last action DP"
+  ],
+  "332": [
+    "Use every directed ticket once from JFK to produce the lexicographically smallest valid airport sequence. A solution exists.",
+    "Backtracking over ticket orders may take factorial time.",
+    "Append an airport after exhausting departures.",
+    "Consume smallest destinations first. Postorder moves dead ends to the suffix while cycles splice into earlier positions. Reverse once and retain duplicate tickets.",
+    "class Solution {\npublic:\n    vector<string> findItinerary(vector<vector<string>>& t) {\n        map<string, vector<string>> g;\n        for (auto& e : t)\n            g[e[0]].push_back(e[1]);\n        for (auto& x : g)\n            sort(x.second.rbegin(), x.second.rend());\n        vector<string> r;\n        function<void(string)> f = [&](string u) {\n            auto& a = g[u];\n            while (!a.empty()) {\n                string v = a.back();\n                a.pop_back();\n                f(v);\n            }\n            r.push_back(u);\n        };\n        f(\"JFK\");\n        reverse(r.begin(), r.end());\n        return r;\n    }\n};",
+    "O(E log(E+1)) time and O(E) space",
+    "Dead end ko answer ke end mein rakho.",
+    "How would you validate arbitrary tickets?",
+    [
+      "JFK→KUL,JFK→NRT,NRT→JFK",
+      "KUL has no exit so finishes last",
+      "JFK,NRT,JFK,KUL"
+    ],
+    "Hierholzer traversal"
+  ],
+  "337": [
+    "Maximize money taken from binary tree houses without robbing both endpoints of any parent-child edge.",
+    "Trying all legal subsets repeatedly evaluates descendants.",
+    "Return two totals per node.",
+    "Taking a node forces both children to skip. Skipping it lets each child choose independently. Null children contribute zero and siblings may both be taken.",
+    "class Solution {\npublic:\n    int rob(TreeNode* r) {\n        using P = pair<int, int>;\n        function<P(TreeNode*)> f = [&](TreeNode* u) -> P {\n            if (!u)\n                return {0, 0};\n            auto [a, b] = f(u->left);\n            auto [c, d] = f(u->right);\n            return {u->val + b + d, max(a, b) + max(c, d)};\n        };\n        auto [a, b] = f(r);\n        return max(a, b);\n    }\n};",
+    "O(n) time and O(height) space",
+    "Parent liya toh bachche chhodo.",
+    "How would you list the selected houses?",
+    [
+      "[3,2,3,null,3,null,1]",
+      "take root and both grandchildren for 3+3+1",
+      "7"
+    ],
+    "Tree independent set"
+  ],
+  "338": [
+    "For nonnegative n return one-bit counts for every integer from zero through n inclusive in linear time.",
+    "Counting bits separately rescans shared binary prefixes.",
+    "Right shift removes the last bit.",
+    "The shifted integer is smaller and already solved. Add the dropped low bit to its count. Initialize zero explicitly via default storage and allocate n+1 slots.",
+    "class Solution {\npublic:\n    vector<int> countBits(int n) {\n        vector<int> d(n + 1);\n        for (int i = 1; i <= n; i++)\n            d[i] = d[i >> 1] + (i & 1);\n        return d;\n    }\n};",
+    "O(n+1) time and output space, O(1) extra",
+    "Aadha number ka answer lo aur last bit jodo.",
+    "How would clearing the lowest one give another recurrence?",
+    [
+      "n=5",
+      "5 is binary 101 so use count[2]+1=2",
+      "[0,1,1,2,1,2]"
+    ],
+    "Bit prefix DP"
+  ],
+  "368": [
+    "Return a largest subset of distinct positive integers where either number divides the other in every pair.",
+    "Checking every subset takes exponential time.",
+    "Sort so divisibility points forward.",
+    "Extend the longest chain ending at a divisor. Transitivity ensures all earlier members divide the new value. Store parents to return values instead of only length.",
+    "class Solution {\npublic:\n    vector<int> largestDivisibleSubset(vector<int>& a) {\n        sort(a.begin(), a.end());\n        int n = a.size(), k = 0;\n        vector<int> d(n, 1), p(n, -1), r;\n        for (int i = 0; i < n; i++) {\n            for (int j = 0; j < i; j++)\n                if (a[i] % a[j] == 0 && d[j] + 1 > d[i])\n                    d[i] = d[j] + 1, p[i] = j;\n            if (d[i] > d[k])\n                k = i;\n        }\n        for (; k >= 0; k = p[k])\n            r.push_back(a[k]);\n        reverse(r.begin(), r.end());\n        return r;\n    }\n};",
+    "O(n²) time and O(n) space",
+    "Aakhri number divide kare toh poori chain chalegi.",
+    "How would you count optimal subsets?",
+    [
+      "[1,2,3,8]",
+      "8 extends 1,2 but not 1,3",
+      "[1,2,8]"
+    ],
+    "Divisibility chain DP"
+  ],
+  "464": [
+    "Players alternately choose unused numbers from 1 to m, m at most 20. Can the first force the running sum to reach or exceed target on their turn?",
+    "Trying every move order repeats identical sets.",
+    "The used mask determines the sum.",
+    "Win immediately or leave a losing state for the opponent. Memoize by mask because order is irrelevant. Reject an unreachable total before recursion and accept an already met target.",
+    "class Solution {\npublic:\n    bool canIWin(int m, int target) {\n        if (target <= 0)\n            return true;\n        if (m * (m + 1) / 2 < target)\n            return false;\n        vector<int> d(1 << m, -1);\n        function<int(int, int)> f = [&](int s, int t) {\n            int& r = d[s];\n            if (r >= 0)\n                return r;\n            for (int i = m; i; i--) {\n                int b = 1 << (i - 1);\n                if (!(s & b) && (i >= t || !f(s | b, t - i)))\n                    return r = 1;\n            }\n            return r = 0;\n        };\n        return f(0, target);\n    }\n};",
+    "O(m2^m) time and O(2^m) space",
+    "Aisi chaal chuno ki doosra haar jaaye.",
+    "How does an exact-target rule change moves?",
+    [
+      "m=3,target=4",
+      "opponent answers each first pick with its complement, or 3 after 2",
+      "false"
+    ],
+    "Memoized minimax"
+  ],
+  "486": [
+    "Two optimal players alternately take either end of a nonnegative array. Can the first player win or tie?",
+    "Exploring both choices per turn is exponential.",
+    "Measure advantage from the current player's perspective.",
+    "Taking an end earns its value minus the opponent's best remaining advantage. This handles both turns symmetrically. A single element earns itself and zero margin wins ties.",
+    "class Solution {\npublic:\n    bool predictTheWinner(vector<int>& a) {\n        int n = a.size();\n        vector<int> d = a;\n        for (int i = n - 2; i >= 0; i--)\n            for (int j = i + 1; j < n; j++)\n                d[j] = max(a[i] - d[j], a[j] - d[j - 1]);\n        return d.back() >= 0;\n    }\n};",
+    "O(n²) time and O(n) space",
+    "Apne points se saamne wale ki lead ghatao.",
+    "How would taking two adjacent end items change play?",
+    [
+      "[1,5,2]",
+      "best margin is max(1−3,2−4)=−2",
+      "false"
+    ],
+    "Score difference DP"
+  ],
+  "526": [
+    "Count permutations of 1 through n, n at most 15, where each value divides its one-based position or vice versa.",
+    "Testing all permutations takes factorial time.",
+    "The next position equals used count plus one.",
+    "Accumulate prefix counts by used mask. Legal continuations depend only on unused values and position. Check both divisibility directions and count the empty prefix once.",
+    "class Solution {\npublic:\n    int countArrangement(int n) {\n        vector<int> d(1 << n);\n        d[0] = 1;\n        for (int s = 0; s < (1 << n); s++) {\n            int p = __builtin_popcount(s) + 1;\n            for (int i = 1; i <= n; i++) {\n                int b = 1 << (i - 1);\n                if (!(s & b) && (i % p == 0 || p % i == 0))\n                    d[s | b] += d[s];\n            }\n        }\n        return d.back();\n    }\n};",
+    "O(n2^n) time and O(2^n) space",
+    "Kitne numbers lag gaye usse agli position nikalo.",
+    "How would you sample a valid arrangement uniformly?",
+    [
+      "n=2",
+      "both [1,2] and [2,1] satisfy divisibility",
+      "2"
+    ],
+    "Permutation mask DP"
+  ],
+  "647": [
+    "Count palindromic substrings by position, including single letters and identical text at different offsets.",
+    "Testing every interval character by character costs cubic time.",
+    "Each successful expansion contributes one.",
+    "Enumerate odd and even centers. Each interval has exactly one center and radius so counting matches avoids duplicates. Do not deduplicate by text.",
+    "class Solution {\npublic:\n    int countSubstrings(string s) {\n        int n = s.size(), ans = 0;\n        for (int i = 0; i < n; i++)\n            for (int j : {i, i + 1})\n                for (int l = i, r = j; l >= 0 && r < n && s[l] == s[r];\n                     l--, r++)\n                    ans++;\n        return ans;\n    }\n};",
+    "O(n²) time and O(1) space",
+    "Har matching layer pe count badhao.",
+    "How would you count distinct texts?",
+    [
+      "aaa",
+      "3 singles, 2 pairs, 1 triple",
+      "6"
+    ],
+    "Center counting"
+  ],
+  "650": [
+    "Starting with one A and empty clipboard, reach exactly n positive copies using minimum Copy All and Paste operations.",
+    "BFS over screen and clipboard sizes tracks quadratic states.",
+    "One copy and p−1 pastes multiply length by p.",
+    "A multiplier ab costs ab operations but splitting costs a+b, never more for factors at least two. Sum prime factors with multiplicity. One needs no operations.",
+    "class Solution {\npublic:\n    int minSteps(int n) {\n        int r = 0;\n        for (int p = 2; p <= n / p; p++)\n            while (n % p == 0)\n                r += p, n /= p;\n        return r + (n > 1 ? n : 0);\n    }\n};",
+    "O(√n) time and O(1) space",
+    "Har prime factor ka kharcha jodo.",
+    "What if copying costs twice as much?",
+    [
+      "n=12",
+      "multiply by 2 then 2 then 3",
+      "7"
+    ],
+    "Prime factorization"
+  ],
+  "714": [
+    "Maximize profit from unlimited one-share trades with a fixed fee per completed transaction.",
+    "Trying every transaction boundary repeats suffixes.",
+    "Charge the fee only when selling.",
+    "Keep the best balance with and without stock. Each can persist or switch via one trade. Buy from previous cash and return flat cash to exclude unfinished trades.",
+    "class Solution {\npublic:\n    int maxProfit(vector<int>& p, int fee) {\n        int c = 0, h = -1000000000;\n        for (int x : p) {\n            int old = c;\n            c = max(c, h + x - fee);\n            h = max(h, old - x);\n        }\n        return c;\n    }\n};",
+    "O(n) time and O(1) space",
+    "Fee ek hi baar kaato, sale pe.",
+    "What if fees vary by sale date?",
+    [
+      "[1,3,2,8,4,9], fee 2",
+      "net gains 5 and 3",
+      "8"
+    ],
+    "Two-state trading DP"
+  ],
+  "718": [
+    "Find the longest contiguous subarray appearing in both integer arrays.",
+    "Extending every start pair rescans equal runs.",
+    "Track matching lengths ending exactly at both positions.",
+    "Equality extends the previous diagonal by one. A mismatch resets to zero because gaps are forbidden. Iterate backward to preserve the previous row and track the global best.",
+    "class Solution {\npublic:\n    int findLength(vector<int>& a, vector<int>& b) {\n        vector<int> d(b.size() + 1);\n        int r = 0;\n        for (int x : a)\n            for (int j = b.size(); j; j--) {\n                d[j] = x == b[j - 1] ? d[j - 1] + 1 : 0;\n                r = max(r, d[j]);\n            }\n        return r;\n    }\n};",
+    "O(mn) time and O(n) space for second length n",
+    "Mismatch aaya toh streak zero.",
+    "Can diagonal scans use constant space?",
+    [
+      "[1,2,3,2],[3,2,1]",
+      "matching suffix 3,2 reaches length two",
+      "2"
+    ],
+    "Common suffix DP"
+  ],
+  "778": [
+    "Find earliest time to swim orthogonally across a square grid between opposite corners when water level t permits elevations at most t.",
+    "Flood filling each time repeatedly explores low terrain.",
+    "A path costs its highest elevation.",
+    "Prioritize smallest running peak. Extending a path never lowers its peak so first pop settles a cell. Include starting elevation even for one cell.",
+    "class Solution {\npublic:\n    int swimInWater(vector<vector<int>>& g) {\n        int n = g.size(), d[] = {1, 0, -1, 0, 1};\n        priority_queue<pair<int, int>> q;\n        q.push({-g[0][0], 0});\n        while (q.size()) {\n            auto [s, u] = q.top();\n            q.pop();\n            int i = u / n, j = u % n;\n            if (g[i][j] < 0)\n                continue;\n            if (u == n * n - 1)\n                return -s;\n            g[i][j] = -1;\n            for (int k = 0; k < 4; k++) {\n                int x = i + d[k], y = j + d[k + 1];\n                if (x >= 0 && y >= 0 && x < n && y < n && g[x][y] >= 0)\n                    q.push({min(s, -g[x][y]), x * n + y});\n            }\n        }\n        return -1;\n    }\n};",
+    "O(n² log(n+1)) time and O(n²) space",
+    "Sabse unchi jagah ka level chahiye.",
+    "Can sorted flooding avoid a heap?",
+    [
+      "[[0,2],[1,3]]",
+      "route 0→1→3 peaks at 3",
+      "3"
+    ],
+    "Minimax Dijkstra"
+  ],
+  "787": [
+    "Find minimum directed airfare with at most k intermediate stops, returning -1 if unreachable.",
+    "Enumerating flight sequences branches at each stop.",
+    "Allow k+1 flight legs.",
+    "Each pass extends only previous-pass fares by one edge. Copy old fares to retain shorter routes. In-place updates can exceed the stop limit.",
+    "class Solution {\npublic:\n    int findCheapestPrice(int n, vector<vector<int>>& f, int src, int dst,\n                          int k) {\n        vector<int> d(n, 1000000000);\n        d[src] = 0;\n        while (k-- >= 0) {\n            auto t = d;\n            for (auto& e : f)\n                t[e[1]] = min(t[e[1]], d[e[0]] + e[2]);\n            d.swap(t);\n        }\n        return d[dst] == 1000000000 ? -1 : d[dst];\n    }\n};",
+    "O((k+1)(V+E)) time and O(V) space",
+    "Ek round mein ek hi flight lo.",
+    "How can you recover the itinerary?",
+    [
+      "0→1:3,1→2:4,0→2:9, k=0",
+      "only direct leg allowed from 0 to 2",
+      "9"
+    ],
+    "Bounded Bellman-Ford"
+  ],
+  "827": [
+    "Maximize four-connected land in a binary square grid by changing at most one zero to one.",
+    "Flood filling after every flip costs quartic time.",
+    "Give each existing island a distinct ID.",
+    "Label land iteratively and store areas. A flip connects exactly its distinct neighboring islands. Deduplicate IDs and keep the all-land answer.",
+    "class Solution {\npublic:\n    int largestIsland(vector<vector<int>>& g) {\n        int n = g.size(), d[] = {1, 0, -1, 0, 1}, r = 0;\n        vector<int> a(2);\n        auto near = [&](int x, int y, auto fn) {\n            for (int k = 0; k < 4; k++) {\n                int i = x + d[k], j = y + d[k + 1];\n                if (i >= 0 && j >= 0 && i < n && j < n)\n                    fn(i, j);\n            }\n        };\n        for (int i = 0; i < n; i++)\n            for (int j = 0; j < n; j++)\n                if (g[i][j] == 1) {\n                    int id = a.size();\n                    a.push_back(0);\n                    queue<pair<int, int>> q;\n                    q.push({i, j});\n                    g[i][j] = id;\n                    while (q.size()) {\n                        auto [x, y] = q.front();\n                        q.pop();\n                        a[id]++;\n                        near(x, y, [&](int u, int v) {\n                            if (g[u][v] == 1)\n                                g[u][v] = id, q.push({u, v});\n                        });\n                    }\n                    r = max(r, a[id]);\n                }\n        for (int i = 0; i < n; i++)\n            for (int j = 0; j < n; j++)\n                if (!g[i][j]) {\n                    set<int> s;\n                    near(i, j, [&](int u, int v) { s.insert(g[u][v]); });\n                    int t = 1;\n                    for (int x : s)\n                        t += a[x];\n                    r = max(r, t);\n                }\n        return r;\n    }\n};",
+    "O(n²) time and space",
+    "Ek island do taraf dikhe toh ek baar jodo.",
+    "What changes for two flips?",
+    [
+      "[[1,0],[0,1]]",
+      "top right joins both singletons",
+      "3"
+    ],
+    "Component labeling"
+  ],
+  "847": [
+    "Find the shortest walk visiting every vertex of a connected undirected graph with at most 12 nodes. Start anywhere and allow repeats.",
+    "Trying visit orders grows factorially.",
+    "Track current vertex and visited set.",
+    "Seed each singleton at distance zero. BFS first covers the full mask optimally. Revisiting a vertex with a different mask may be essential.",
+    "class Solution {\npublic:\n    int shortestPathLength(vector<vector<int>>& g) {\n        int n = g.size(), m = 1 << n;\n        vector<vector<bool>> b(n, vector<bool>(m));\n        queue<array<int, 3>> q;\n        for (int i = 0; i < n; i++)\n            q.push({i, 1 << i, 0}), b[i][1 << i] = true;\n        while (q.size()) {\n            auto [u, s, t] = q.front();\n            q.pop();\n            if (s == m - 1)\n                return t;\n            for (int v : g[u]) {\n                int z = s | (1 << v);\n                if (!b[v][z])\n                    b[v][z] = true, q.push({v, z, t + 1});\n            }\n        }\n        return -1;\n    }\n};",
+    "O((V+E)2^V) time and O(V2^V) space",
+    "Node ke saath dekhe hue nodes bhi rakho.",
+    "How would weighted edges change the queue?",
+    [
+      "star 0 linked to 1,2,3",
+      "walk 1→0→2→0→3",
+      "4"
+    ],
+    "Bitmask BFS"
+  ],
+  "887": [
+    "Find the fewest worst-case drops to determine an unknown safe threshold among n floors with k reusable eggs that break above it.",
+    "Trying every first floor per state costs O(kn²).",
+    "Count floors solvable within a move budget.",
+    "One test covers its floor plus the lower region with one fewer egg and upper region with all eggs. Add previous move capacities backward to avoid reusing a move. Cap at n.",
+    "class Solution {\npublic:\n    int superEggDrop(int k, int n) {\n        vector<int> d(k + 1);\n        int t = 0;\n        while (d[k] < n) {\n            t++;\n            for (int j = k; j; j--)\n                d[j] = min(n, d[j] + d[j - 1] + 1);\n        }\n        return t;\n    }\n};",
+    "O(kD) time and O(k) space for answer D",
+    "Toota toh ek anda kam, dono cases ke floors jodo.",
+    "How can you choose the first drop floor?",
+    [
+      "k=2,n=6",
+      "two-egg capacities grow 1,3,6",
+      "3"
+    ],
+    "Moves-based DP"
+  ],
+  "956": [
+    "Use disjoint subsets of positive rods to build two equal supports of maximum height. Rods may be skipped and total length is at most 5000.",
+    "Assigning each rod to left, right or neither takes exponential time.",
+    "At equal gaps retain the tallest shorter support.",
+    "Adding to the taller side increases only the gap. Adding to the shorter side gains the smaller of gap and rod, possibly swapping sides. Copy states per rod to prevent reuse.",
+    "class Solution {\npublic:\n    int tallestBillboard(vector<int>& a) {\n        int s = accumulate(a.begin(), a.end(), 0);\n        vector<int> d(s + 1, -1);\n        d[0] = 0;\n        for (int x : a) {\n            auto t = d;\n            for (int i = 0; i + x <= s; i++)\n                if (t[i] >= 0) {\n                    d[i + x] = max(d[i + x], t[i]);\n                    int j = abs(i - x);\n                    d[j] = max(d[j], t[i] + min(i, x));\n                }\n        }\n        return d[0];\n    }\n};",
+    "O(nS) time and O(S) space for total S",
+    "Gap same ho toh badi chhoti-side height rakho.",
+    "How would you recover both rod sets?",
+    [
+      "[1,2,3,6]",
+      "1+2+3 balances 6",
+      "6"
+    ],
+    "Difference DP"
+  ],
+  "959": [
+    "Count regions inside a square grid divided by slashes, backslashes and blanks.",
+    "Flood filling a finely enlarged bitmap spends memory on pixels.",
+    "Join boundary vertices before adding diagonals.",
+    "The perimeter encloses one region. Each diagonal joining already connected corners closes a cycle and adds one face. Skip blanks and distinguish slash orientations.",
+    "class Solution {\npublic:\n    int regionsBySlashes(vector<string>& g) {\n        int n = g.size(), w = n + 1, r = 1;\n        vector<int> p(w * w, -1);\n        function<int(int)> f = [&](int x) {\n            return p[x] < 0 ? x : p[x] = f(p[x]);\n        };\n        auto join = [&](int a, int b) {\n            a = f(a);\n            b = f(b);\n            if (a == b)\n                return false;\n            if (p[a] > p[b])\n                swap(a, b);\n            p[a] += p[b];\n            p[b] = a;\n            return true;\n        };\n        for (int i = 0; i <= n; i++)\n            for (int j = 0; j <= n; j++)\n                if (!i || !j || i == n || j == n)\n                    join(0, i * w + j);\n        for (int i = 0; i < n; i++)\n            for (int j = 0; j < n; j++) {\n                int a = i * w + j;\n                if (g[i][j] != ' ')\n                    r += g[i][j] == '/' ? !join(a + 1, a + w)\n                                        : !join(a, a + w + 1);\n            }\n        return r;\n    }\n};",
+    "O(n² α(n²)) amortized time and O(n²) space",
+    "Kinare pehle jodo, phir cycle gino.",
+    "How would four triangles per cell work?",
+    [
+      "one cell with /",
+      "both endpoints touch perimeter",
+      "2"
+    ],
+    "Planar union find"
+  ],
+  "1026": [
+    "Find the largest absolute value difference between a binary tree node and a proper ancestor.",
+    "Rescanning each ancestor chain costs quadratic time on a chain.",
+    "Only path minimum and maximum matter.",
+    "Pass extrema by value down each branch. Every pair on that path is comparable by ancestry. Global extrema could mix siblings.",
+    "class Solution {\npublic:\n    int maxAncestorDiff(TreeNode* r) {\n        int ans = 0;\n        function<void(TreeNode*, int, int)> f = [&](TreeNode* u, int a,\n                                                    int b) {\n            if (!u)\n                return;\n            a = min(a, u->val);\n            b = max(b, u->val);\n            ans = max(ans, b - a);\n            f(u->left, a, b);\n            f(u->right, a, b);\n        };\n        f(r, r->val, r->val);\n        return ans;\n    }\n};",
+    "O(n) time and O(height) space",
+    "Har branch ka min max alag rakho.",
+    "How would you return the pair?",
+    [
+      "[8,3,10,1]",
+      "path 8→3→1 spans 7",
+      "7"
+    ],
+    "Path extrema"
+  ],
+  "1027": [
+    "Find the longest arithmetic subsequence preserving index order in an array of at least two values from 0 through 500.",
+    "Trying all subsequences grows exponentially.",
+    "Track ending index and signed difference.",
+    "Each pair starts a length-two sequence or extends one ending at the earlier index with the same difference. Offset negative differences and keep the longest candidate across repeated values.",
+    "class Solution {\npublic:\n    int longestArithSeqLength(vector<int>& a) {\n        int n = a.size(), r = 2;\n        vector<vector<int>> d(n, vector<int>(1001, 1));\n        for (int i = 0; i < n; i++)\n            for (int j = 0; j < i; j++) {\n                int k = a[i] - a[j] + 500;\n                d[i][k] = max(d[i][k], d[j][k] + 1);\n                r = max(r, d[i][k]);\n            }\n        return r;\n    }\n};",
+    "O(n²+1001n) time and O(1001n) space",
+    "Pichhle index pe wahi difference dhoondo.",
+    "How would you handle unbounded values?",
+    [
+      "[9,4,7,2,10]",
+      "4,7,10 has common difference 3",
+      "3"
+    ],
+    "Difference-indexed DP"
+  ],
+  "1039": [
+    "Triangulate a convex polygon minimizing the sum of products of the three vertex labels per triangle.",
+    "Enumerating all triangulations grows exponentially.",
+    "Fix a boundary edge and choose its triangle.",
+    "Every triangulation has exactly one triangle on that edge. Its third vertex splits the polygon into independent intervals. Intervals with fewer than three vertices cost zero.",
+    "class Solution {\npublic:\n    int minScoreTriangulation(vector<int>& a) {\n        int n = a.size();\n        vector<vector<int>> d(n, vector<int>(n));\n        for (int i = n - 3; i >= 0; i--)\n            for (int j = i + 2; j < n; j++) {\n                d[i][j] = INT_MAX;\n                for (int k = i + 1; k < j; k++)\n                    d[i][j] =\n                        min(d[i][j], d[i][k] + d[k][j] + a[i] * a[k] * a[j]);\n            }\n        return d[0][n - 1];\n    }\n};",
+    "O(n³) time and O(n²) space",
+    "Ek side pakdo aur teesra kona chuno.",
+    "How would you output the diagonals?",
+    [
+      "[1,2,3,4]",
+      "diagonal 0–2 costs 6+12 versus 8+24",
+      "18"
+    ],
+    "Polygon interval DP"
+  ],
+  "1042": [
+    "Assign one of four flowers to every garden so adjacent gardens differ. Each has at most three neighbors.",
+    "Backtracking over colorings can explore exponentially many assignments.",
+    "Count how many colors neighbors can forbid.",
+    "At most three colors are blocked so any available choice extends safely. Ignore uncolored neighbors and convert one-based labels.",
+    "class Solution {\npublic:\n    vector<int> gardenNoAdj(int n, vector<vector<int>>& p) {\n        vector<vector<int>> g(n);\n        for (auto& e : p)\n            g[e[0] - 1].push_back(e[1] - 1), g[e[1] - 1].push_back(e[0] - 1);\n        vector<int> r(n);\n        for (int i = 0; i < n; i++) {\n            bool b[5] = {};\n            for (int j : g[i])\n                b[r[j]] = true;\n            int c = 1;\n            while (b[c])\n                c++;\n            r[i] = c;\n        }\n        return r;\n    }\n};",
+    "O(n+E) time and space",
+    "Teen padosi chaar rang nahi rok sakte.",
+    "Would three colors always suffice?",
+    [
+      "n=3, paths [[1,2],[2,3]]",
+      "garden 3 may reuse color 1",
+      "[1,2,1]"
+    ],
+    "Greedy coloring"
+  ],
+  "1048": [
+    "Find the longest chain of given lowercase words where each next word inserts one letter without reordering existing letters.",
+    "Pairwise predecessor tests compare many unrelated words.",
+    "Delete each position to generate predecessors.",
+    "Sort by length so shorter chains are ready. Extend the best exact deletion match, defaulting to a singleton. Equal lengths cannot extend one another.",
+    "class Solution {\npublic:\n    int longestStrChain(vector<string>& w) {\n        sort(w.begin(), w.end(),\n             [](auto& a, auto& b) { return a.size() < b.size(); });\n        unordered_map<string, int> d;\n        int r = 0;\n        for (auto& s : w) {\n            int t = 1;\n            for (int i = 0; i < s.size(); i++) {\n                auto it = d.find(s.substr(0, i) + s.substr(i + 1));\n                if (it != d.end())\n                    t = max(t, it->second + 1);\n            }\n            d[s] = t;\n            r = max(r, t);\n        }\n        return r;\n    }\n};",
+    "Expected O(n log n+nL²) time and O(nL) space for max length L",
+    "Ek letter hata ke purana word dhoondo.",
+    "How would you return a chain?",
+    [
+      "[a,ba,bca,bdca]",
+      "delete d from bdca to reach length-three chain",
+      "4"
+    ],
+    "Deletion chain DP"
+  ],
+  "1054": [
+    "Reorder integer barcodes so adjacent values differ. A valid order exists.",
+    "Trying permutations is factorial.",
+    "Place the most frequent group in alternating slots first.",
+    "Fill even indices then odd ones in descending frequency. The largest group fits the even slots. A group crossing the wrap is smaller than half rounded up, keeping its copies separated. Preserve multiplicity.",
+    "class Solution {\npublic:\n    vector<int> rearrangeBarcodes(vector<int>& a) {\n        map<int, int> f;\n        for (int x : a)\n            f[x]++;\n        vector<pair<int, int>> v;\n        for (auto p : f)\n            v.push_back({p.second, p.first});\n        sort(v.rbegin(), v.rend());\n        int i = 0;\n        for (auto [c, x] : v)\n            while (c--) {\n                if (i >= a.size())\n                    i = 1;\n                a[i] = x;\n                i += 2;\n            }\n        return a;\n    }\n};",
+    "O(n log(n+1)) time and O(n) space",
+    "Pehle even jagah bharo phir odd.",
+    "Can you avoid sorting every group?",
+    [
+      "[1,1,1,2,2]",
+      "place 1 at 0,2,4",
+      "[1,2,1,2,1]"
+    ],
+    "Frequency placement"
+  ],
+  "1092": [
+    "Return a shortest string containing both inputs as subsequences. Any optimum works.",
+    "Enumerating merges repeats the same prefix pairs.",
+    "Share matching final characters.",
+    "Store shortest lengths for prefix pairs. Equal ends need one copy, otherwise append the end leaving the shorter predecessor. Trace backward through empty prefixes too, then reverse.",
+    "class Solution {\npublic:\n    string shortestCommonSupersequence(string a, string b) {\n        int m = a.size(), n = b.size();\n        vector<vector<int>> d(m + 1, vector<int>(n + 1));\n        for (int i = 0; i <= m; i++)\n            for (int j = 0; j <= n; j++)\n                d[i][j] = !i || !j\n                              ? i + j\n                              : 1 + (a[i - 1] == b[j - 1]\n                                         ? d[i - 1][j - 1]\n                                         : min(d[i - 1][j], d[i][j - 1]));\n        string r;\n        while (m || n) {\n            if (m && n && a[m - 1] == b[n - 1]) {\n                r += a[--m];\n                n--;\n            } else if (!n || (m && d[m - 1][n] < d[m][n - 1]))\n                r += a[--m];\n            else\n                r += b[--n];\n        }\n        reverse(r.begin(), r.end());\n        return r;\n    }\n};",
+    "O(mn) time and space for nonempty inputs",
+    "Same letter dono ke liye ek baar likho.",
+    "How would you break ties lexicographically?",
+    [
+      "ab, ac",
+      "share a and append b,c",
+      "abc"
+    ],
+    "Supersequence traceback"
+  ],
+  "1094": [
+    "Can a car carry all eastbound trips [people,start,end] within capacity at stops 0 through 1000?",
+    "Adding passengers at each covered stop repeats long ranges.",
+    "Record changes only at endpoints.",
+    "Prefix sums reconstruct occupancy. Subtract at end itself so departing riders free seats for simultaneous pickups.",
+    "class Solution {\npublic:\n    bool carPooling(vector<vector<int>>& t, int capacity) {\n        int d[1001] = {};\n        for (auto& v : t)\n            d[v[1]] += v[0], d[v[2]] -= v[0];\n        for (int x : d)\n            if ((capacity -= x) < 0)\n                return false;\n        return true;\n    }\n};",
+    "O(n+1001) time and O(1001) space",
+    "Utarte hi seat khaali hai.",
+    "What if stop coordinates reach a billion?",
+    [
+      "[[2,1,3],[3,3,5]], cap 3",
+      "load changes from 2 to 3 at stop 3",
+      "true"
+    ],
+    "Difference array"
+  ],
+  "1123": [
+    "Find the lowest common ancestor of all maximum-depth leaves in a nonempty binary tree.",
+    "Repeated subtree height scans can take quadratic time.",
+    "Return height and candidate together.",
+    "A taller side contains every deepest leaf. Equal heights make the current node their lowest meeting point, including when both children are absent.",
+    "class Solution {\npublic:\n    TreeNode* lcaDeepestLeaves(TreeNode* r) {\n        using P = pair<int, TreeNode*>;\n        function<P(TreeNode*)> f = [&](TreeNode* u) -> P {\n            if (!u)\n                return {0, nullptr};\n            auto [a, x] = f(u->left);\n            auto [b, y] = f(u->right);\n            return {1 + max(a, b), a == b ? u : a > b ? x : y};\n        };\n        return f(r).second;\n    }\n};",
+    "O(n) time and O(height) space",
+    "Height barabar toh yahi milan hai.",
+    "How would this extend to many children?",
+    [
+      "[1,2,3,4,5]",
+      "4 and 5 tie beneath 2",
+      "node 2"
+    ],
+    "Postorder LCA"
+  ],
+  "1129": [
+    "From node zero find shortest alternating red and blue directed paths to every vertex, using -1 for unreachable nodes.",
+    "Trying all alternating walks can loop forever.",
+    "Store the next allowed color with the node.",
+    "Seed both colors at zero. BFS first reaches each state optimally because edges cost one. Marking only vertices would block valid arrivals.",
+    "class Solution {\npublic:\n    vector<int> shortestAlternatingPaths(int n, vector<vector<int>>& red,\n                                         vector<vector<int>>& blue) {\n        vector<array<vector<int>, 2>> g(n);\n        for (auto& e : red)\n            g[e[0]][0].push_back(e[1]);\n        for (auto& e : blue)\n            g[e[0]][1].push_back(e[1]);\n        queue<pair<int, int>> q;\n        vector<array<int, 2>> d(n, array<int, 2>{-1, -1});\n        for (int c : {0, 1})\n            q.push({0, c}), d[0][c] = 0;\n        vector<int> r(n, -1);\n        while (q.size()) {\n            auto [u, c] = q.front();\n            q.pop();\n            if (r[u] < 0)\n                r[u] = d[u][c];\n            for (int v : g[u][c])\n                if (d[v][1 - c] < 0)\n                    d[v][1 - c] = d[u][c] + 1, q.push({v, 1 - c});\n        }\n        return r;\n    }\n};",
+    "O(V+E) time and space",
+    "Node ke saath agla rang bhi rakho.",
+    "How would three cyclic colors change this?",
+    [
+      "n=3, red 0→1, blue 1→2",
+      "after red only blue is allowed",
+      "[0,1,2]"
+    ],
+    "Color-state BFS"
+  ],
+  "1192": [
+    "Find edges whose deletion disconnects a connected simple undirected network.",
+    "Run connectivity search per deletion, rescanning all edges.",
+    "Track the earliest discovery reachable below each child.",
+    "A child low value above its parent's discovery means no bypass exists. Skip the parent edge and use strict inequality since equality offers a return route.",
+    "class Solution {\npublic:\n    vector<vector<int>> criticalConnections(int n, vector<vector<int>>& e) {\n        vector<vector<int>> g(n), r;\n        for (auto& v : e)\n            g[v[0]].push_back(v[1]), g[v[1]].push_back(v[0]);\n        vector<int> d(n), l(n);\n        int t = 0;\n        function<void(int, int)> dfs = [&](int u, int p) {\n            d[u] = l[u] = ++t;\n            for (int v : g[u])\n                if (v != p) {\n                    if (!d[v]) {\n                        dfs(v, u);\n                        l[u] = min(l[u], l[v]);\n                        if (l[v] > d[u])\n                            r.push_back({u, v});\n                    } else\n                        l[u] = min(l[u], d[v]);\n                }\n        };\n        dfs(0, -1);\n        return r;\n    }\n};",
+    "O(V+E) time and space",
+    "Bachcha doosre raaste se laut sakta hai kya?",
+    "How would parallel edges affect parent tracking?",
+    [
+      "triangle 0,1,2 plus 1–3",
+      "3 has no return edge",
+      "[[1,3]]"
+    ],
+    "Tarjan bridges"
+  ],
+  "1239": [
+    "Choose a subsequence of up to 16 lowercase strings maximizing total length with no repeated letter.",
+    "Generate concatenations and rescan every character per subset.",
+    "One bit can represent each letter.",
+    "Reject internal duplicates first. Extend only disjoint masks from the previous round, since their union records exactly the used letters. Keep the empty option.",
+    "class Solution {\npublic:\n    int maxLength(vector<string>& a) {\n        vector<int> d{0};\n        int r = 0;\n        for (auto& s : a) {\n            int m = 0;\n            for (char c : s)\n                m |= 1 << (c - 'a');\n            if (__builtin_popcount(m) != s.size())\n                continue;\n            for (int i = d.size() - 1; i >= 0; i--)\n                if (!(m & d[i])) {\n                    d.push_back(m | d[i]);\n                    r = max(r, __builtin_popcount(d.back()));\n                }\n        }\n        return r;\n    }\n};",
+    "O(L+2^n) time and O(2^n) space for L letters",
+    "Pehle word ke andar repeat check kar.",
+    "How would you recover the words?",
+    [
+      "[un,iq,ue]",
+      "un plus iq uses four distinct letters",
+      "4"
+    ],
+    "Subset masks"
+  ],
+  "1254": [
+    "Count four-connected islands of zeros completely surrounded by ones in a binary rectangle.",
+    "Checking border reachability from each zero repeats entire islands.",
+    "Erase exposed land first.",
+    "Flood all boundary zeros into ones. Each remaining component is enclosed by definition. Count once while erasing it, remembering zero represents land.",
+    "class Solution {\npublic:\n    int closedIsland(vector<vector<int>>& g) {\n        int m = g.size(), n = g[0].size(), r = 0;\n        function<void(int, int)> f = [&](int i, int j) {\n            if (i < 0 || j < 0 || i >= m || j >= n || g[i][j])\n                return;\n            g[i][j] = 1;\n            f(i + 1, j);\n            f(i - 1, j);\n            f(i, j + 1);\n            f(i, j - 1);\n        };\n        for (int i = 0; i < m; i++)\n            f(i, 0), f(i, n - 1);\n        for (int j = 0; j < n; j++)\n            f(0, j), f(m - 1, j);\n        for (int i = 0; i < m; i++)\n            for (int j = 0; j < n; j++)\n                if (!g[i][j])\n                    r++, f(i, j);\n        return r;\n    }\n};",
+    "O(mn) time and space",
+    "Pehle kinare wali zameen hatao.",
+    "How would diagonal connectivity affect the count?",
+    [
+      "[111,101,110]",
+      "corner zero disappears, center remains",
+      "1"
+    ],
+    "Boundary flood fill"
+  ],
+  "1278": [
+    "Change as few letters as possible to split a string into exactly k nonempty palindromes, with k at most its length.",
+    "Enumerating all cut locations repeats palindrome repairs.",
+    "Each mismatched mirror pair costs one edit.",
+    "Precompute interval costs from inner pairs. For each piece count try every legal final split, adding independent repair costs. Only the empty prefix starts reachable with zero pieces.",
+    "class Solution {\npublic:\n    int palindromePartition(string s, int k) {\n        int n = s.size();\n        vector<vector<int>> c(n, vector<int>(n));\n        for (int i = n - 1; i >= 0; i--)\n            for (int j = i + 1; j < n; j++)\n                c[i][j] = c[i + 1][j - 1] + (s[i] != s[j]);\n        vector<int> d(n + 1, n);\n        d[0] = 0;\n        for (int t = 1; t <= k; t++) {\n            vector<int> b(n + 1, n);\n            for (int j = t; j <= n; j++)\n                for (int i = t - 1; i < j; i++)\n                    b[j] = min(b[j], d[i] + c[i][j - 1]);\n            d.swap(b);\n        }\n        return d[n];\n    }\n};",
+    "O(kn²) time and O(n²) space",
+    "Har ulte pair ka mismatch gino.",
+    "How would weighted substitutions change interval costs?",
+    [
+      "abc, k=2",
+      "keep a and change bc to bb",
+      "1"
+    ],
+    "Partition DP"
+  ],
+  "1293": [
+    "Cross a binary grid from top left to bottom right in fewest four-way steps removing up to k obstacles, or return -1.",
+    "Enumerating obstacle subsets explodes.",
+    "Compare remaining budgets at each cell.",
+    "BFS processes shorter paths first. An earlier arrival with at least as much budget can reproduce every continuation. Allow revisits with more budget.",
+    "class Solution {\npublic:\n    int shortestPath(vector<vector<int>>& g, int k) {\n        int m = g.size(), n = g[0].size(), d[] = {1, 0, -1, 0, 1};\n        vector<vector<int>> b(m, vector<int>(n, -1));\n        queue<array<int, 4>> q;\n        q.push({0, 0, k, 0});\n        b[0][0] = k;\n        while (q.size()) {\n            auto [i, j, h, t] = q.front();\n            q.pop();\n            if (i == m - 1 && j == n - 1)\n                return t;\n            for (int a = 0; a < 4; a++) {\n                int x = i + d[a], y = j + d[a + 1];\n                if (x < 0 || y < 0 || x >= m || y >= n)\n                    continue;\n                int z = h - g[x][y];\n                if (z > b[x][y])\n                    b[x][y] = z, q.push({x, y, z, t + 1});\n            }\n        }\n        return -1;\n    }\n};",
+    "O(mn(k+1)) time and worst-case space",
+    "Zyada budget bacha toh dobara jao.",
+    "How does a Manhattan shortcut help?",
+    [
+      "[[0,1],[1,0]], k=1",
+      "remove top right then descend",
+      "2"
+    ],
+    "Dominance BFS"
+  ],
+  "1306": [
+    "From start in a nonnegative array jump exactly the current value left or right within bounds. Can you reach zero?",
+    "Recursive branching without marks may loop.",
+    "Each index has at most two outgoing edges.",
+    "Queue both valid destinations once. Reaching the same index again offers identical choices. Test zero before expanding.",
+    "class Solution {\npublic:\n    bool canReach(vector<int>& a, int start) {\n        queue<int> q;\n        q.push(start);\n        vector<bool> b(a.size());\n        b[start] = true;\n        while (q.size()) {\n            int i = q.front();\n            q.pop();\n            if (!a[i])\n                return true;\n            for (int j : {i - a[i], i + a[i]})\n                if (j >= 0 && j < a.size() && !b[j])\n                    b[j] = true, q.push(j);\n        }\n        return false;\n    }\n};",
+    "O(n) time and space",
+    "Index pe wapas aake options wahi hain.",
+    "How would you count minimum jumps?",
+    [
+      "[2,1,0], start 0",
+      "jump to index 2",
+      "true"
+    ],
+    "Reachability BFS"
+  ],
+  "1312": [
+    "Find the fewest character insertions anywhere that turn a nonempty string into a palindrome.",
+    "Trying both mismatched ends recursively repeats intervals.",
+    "Match one endpoint with an inserted copy.",
+    "Equal ends share the inner answer. Otherwise mirror either endpoint and solve the cheaper remaining interval plus one. Fill short lengths first and leave empty interiors at zero.",
+    "class Solution {\npublic:\n    int minInsertions(string s) {\n        int n = s.size();\n        vector<vector<int>> d(n, vector<int>(n));\n        for (int i = n - 2; i >= 0; i--)\n            for (int j = i + 1; j < n; j++)\n                d[i][j] = s[i] == s[j] ? d[i + 1][j - 1]\n                                       : 1 + min(d[i + 1][j], d[i][j - 1]);\n        return d[0][n - 1];\n    }\n};",
+    "O(n²) time and space",
+    "Ends alag hain toh ek ki copy lagao.",
+    "How would you reconstruct one optimal string?",
+    [
+      "mbadm",
+      "mirror b and a to form mbadabm",
+      "2"
+    ],
+    "Interval DP"
+  ],
+  "1338": [
+    "Remove all occurrences of selected values from an even-length array. Minimize distinct selections needed to remove at least half.",
+    "Testing subsets grows exponentially with distinct values.",
+    "A selection always costs one regardless of frequency.",
+    "Bucket values by occurrence count. For any fixed number of choices the largest counts remove the most. Stop at half, including exact equality.",
+    "class Solution {\npublic:\n    int minSetSize(vector<int>& a) {\n        unordered_map<int, int> f;\n        for (int x : a)\n            f[x]++;\n        int n = a.size(), k = n / 2, r = 0;\n        vector<int> b(n + 1);\n        for (auto p : f)\n            b[p.second]++;\n        for (int i = n; k > 0; i--)\n            while (b[i] > 0 && k > 0)\n                b[i]--, k -= i, r++;\n        return r;\n    }\n};",
+    "Expected O(n) time and O(n) space",
+    "Sabse zyada baar aaya number pehle hatao.",
+    "How would different removal costs change this?",
+    [
+      "[3,3,3,2,2,1]",
+      "select 3 to remove three entries",
+      "1"
+    ],
+    "Frequency buckets"
+  ],
+  "1368": [
+    "Minimize arrow changes for a top-left to bottom-right grid path. Codes 1 through 4 mean right, left, down, up.",
+    "Trying every arrow assignment takes exponential time.",
+    "Following the current arrow costs zero.",
+    "Push free moves to the front and edits to the back to settle costs in order. Charge the departing cell and finalize only on pop.",
+    "class Solution {\npublic:\n    int minCost(vector<vector<int>>& g) {\n        int m = g.size(), n = g[0].size(), a[] = {0, 0, 1, -1},\n            b[] = {1, -1, 0, 0};\n        deque<array<int, 3>> q{{0, 0, 0}};\n        while (q.size()) {\n            auto [i, j, t] = q.front();\n            q.pop_front();\n            if (!g[i][j])\n                continue;\n            if (i == m - 1 && j == n - 1)\n                return t;\n            for (int k = 0; k < 4; k++) {\n                int x = i + a[k], y = j + b[k];\n                if (x < 0 || y < 0 || x >= m || y >= n)\n                    continue;\n                if (g[i][j] == k + 1)\n                    q.push_front({x, y, t});\n                else\n                    q.push_back({x, y, t + 1});\n            }\n            g[i][j] = 0;\n        }\n        return -1;\n    }\n};",
+    "O(mn) time and space",
+    "Free move aage, paid move peeche.",
+    "When would you need Dijkstra?",
+    [
+      "[[1,1],[4,3]]",
+      "go right then change right to down",
+      "1"
+    ],
+    "0-1 BFS"
+  ],
+  "1443": [
+    "Starting and ending at node zero, collect every apple in an undirected tree with one second per edge.",
+    "Separate round trips repeatedly traverse shared trunks.",
+    "Count each necessary edge twice.",
+    "Process children before parents and propagate apple presence upward. Every required branch has a unique entrance and must be exited. Root needs no incoming trip.",
+    "class Solution {\npublic:\n    int minTime(int n, vector<vector<int>>& e, vector<bool>& a) {\n        vector<vector<int>> g(n);\n        for (auto& v : e)\n            g[v[0]].push_back(v[1]), g[v[1]].push_back(v[0]);\n        vector<int> p(n, -1), o{0};\n        for (int i = 0; i < n; i++) {\n            int u = o[i];\n            for (int v : g[u])\n                if (v != p[u])\n                    p[v] = u, o.push_back(v);\n        }\n        int r = 0;\n        for (int i = n - 1; i; i--)\n            if (a[o[i]])\n                r += 2, a[p[o[i]]] = true;\n        return r;\n    }\n};",
+    "O(n) time and space",
+    "Seb neeche hai toh raasta dono baar gino.",
+    "What if you may finish anywhere?",
+    [
+      "0–1–2, apples at 1 and 2",
+      "walk 0→1→2→1→0",
+      "4"
+    ],
+    "Tree pruning"
+  ],
+  "1489": [
+    "Classify original edge indices in a connected weighted graph as required in every MST or present in some but not all.",
+    "Enumerating spanning trees grows exponentially.",
+    "Compare exclusion and forced inclusion against baseline.",
+    "Exclusion raising cost or disconnecting proves necessity. Otherwise force the edge first and greedily complete the tree. Equal cost proves optional membership. Preserve original indices.",
+    "class Solution {\npublic:\n    vector<vector<int>>\n    findCriticalAndPseudoCriticalEdges(int n, vector<vector<int>>& e) {\n        int m = e.size();\n        vector<int> o(m);\n        iota(o.begin(), o.end(), 0);\n        sort(o.begin(), o.end(),\n             [&](int i, int j) { return e[i][2] < e[j][2]; });\n        auto run = [&](int skip, int first) {\n            vector<int> p(n, -1);\n            function<int(int)> f = [&](int x) {\n                return p[x] < 0 ? x : p[x] = f(p[x]);\n            };\n            int c = n, w = 0;\n            auto add = [&](int i) {\n                int a = f(e[i][0]), b = f(e[i][1]);\n                if (a == b)\n                    return;\n                if (p[a] > p[b])\n                    swap(a, b);\n                p[a] += p[b];\n                p[b] = a;\n                c--;\n                w += e[i][2];\n            };\n            if (first >= 0)\n                add(first);\n            for (int i : o)\n                if (i != skip)\n                    add(i);\n            return c == 1 ? w : INT_MAX;\n        };\n        int w = run(-1, -1);\n        vector<vector<int>> r(2);\n        for (int i : o)\n            if (run(i, -1) > w)\n                r[0].push_back(i);\n            else if (run(-1, i) == w)\n                r[1].push_back(i);\n        return r;\n    }\n};",
+    "O(E log E + E² α(V)) time and O(V+E) space",
+    "Edge hata ke dekho, phir pehle laga ke.",
+    "Can equal-weight groups reduce reruns?",
+    [
+      "3 nodes, triangle weights [1,2,2]",
+      "edge 0 required, either remaining edge works",
+      "[[0],[1,2]]"
+    ],
+    "Constrained Kruskal"
+  ],
+  "1547": [
+    "Make all distinct required interior cuts on a stick of length n in any order. Pay the current piece length per cut and minimize total.",
+    "Trying every ordering is factorial.",
+    "The first cut determines two independent sticks.",
+    "Sort positions with endpoints included. Charge the full interval once for its first cut and minimize both subcosts. Adjacent positions have no pending cut.",
+    "class Solution {\npublic:\n    int minCost(int n, vector<int>& a) {\n        a.push_back(0);\n        a.push_back(n);\n        sort(a.begin(), a.end());\n        int m = a.size();\n        vector<vector<int>> d(m, vector<int>(m));\n        for (int i = m - 3; i >= 0; i--)\n            for (int j = i + 2; j < m; j++) {\n                d[i][j] = INT_MAX;\n                for (int k = i + 1; k < j; k++)\n                    d[i][j] = min(d[i][j], a[j] - a[i] + d[i][k] + d[k][j]);\n            }\n        return d[0][m - 1];\n    }\n};",
+    "O(c³) time and O(c²) space for c cuts",
+    "Pehli cut pe poore tukde ka daam lagega.",
+    "How do you recover the cutting sequence?",
+    [
+      "n=7, cuts [1,3]",
+      "cut 3 then 1 costs 7+3 versus 7+6",
+      "10"
+    ],
+    "Cut interval DP"
+  ],
+  "1559": [
+    "Detect a same-letter cycle of length at least four in an orthogonal character grid.",
+    "Restarting path search from every cell repeats components.",
+    "Remember the edge used to enter each cell.",
+    "A visited equal neighbor other than the parent closes a cycle. Grid parity rules out triangles. Start again for disconnected components.",
+    "class Solution {\npublic:\n    bool containsCycle(vector<vector<char>>& g) {\n        int m = g.size(), n = g[0].size(), d[] = {1, 0, -1, 0, 1};\n        vector<int> p(m * n, -1);\n        for (int s = 0; s < m * n; s++)\n            if (p[s] < 0) {\n                queue<int> q;\n                q.push(s);\n                p[s] = s;\n                while (q.size()) {\n                    int u = q.front();\n                    q.pop();\n                    for (int k = 0; k < 4; k++) {\n                        int x = u / n + d[k], y = u % n + d[k + 1],\n                            v = x * n + y;\n                        if (x < 0 || y < 0 || x >= m || y >= n ||\n                            g[x][y] != g[u / n][u % n] || v == p[u])\n                            continue;\n                        if (p[v] >= 0)\n                            return true;\n                        p[v] = u;\n                        q.push(v);\n                    }\n                }\n            }\n        return false;\n    }\n};",
+    "O(mn) time and space",
+    "Jis se aaye usko cycle mat samjho.",
+    "What if diagonal moves count?",
+    [
+      "[aa,aa]",
+      "two routes reach bottom right",
+      "true"
+    ],
+    "Undirected BFS"
+  ],
+  "1579": [
+    "Remove as many undirected edges as possible while Alice and Bob each retain connectivity using private and shared edges. Return -1 if impossible.",
+    "Testing every retained subset is exponential.",
+    "Maximize useful type 3 edges first.",
+    "A shared forest saves one edge per successful merge versus separate trees. Copy it before adding private edges. Both users need n-1 successful merges including shared ones.",
+    "class Solution {\npublic:\n    int maxNumEdgesToRemove(int n, vector<vector<int>>& e) {\n        vector<int> p(n + 1, -1);\n        function<int(int)> f = [&](int x) {\n            return p[x] < 0 ? x : p[x] = f(p[x]);\n        };\n        auto run = [&](int t) {\n            int c = 0;\n            for (auto& v : e)\n                if (v[0] == t) {\n                    int a = f(v[1]), b = f(v[2]);\n                    if (a == b)\n                        continue;\n                    if (p[a] > p[b])\n                        swap(a, b);\n                    p[a] += p[b];\n                    p[b] = a;\n                    c++;\n                }\n            return c;\n        };\n        int s = run(3);\n        auto q = p;\n        int a = run(1);\n        p = q;\n        int b = run(2);\n        return s + a == n - 1 && s + b == n - 1 ? int(e.size()) - s - a - b\n                                                : -1;\n    }\n};",
+    "O(n+E α(n)) time and O(n) space",
+    "Common raaste pehle dono ko do.",
+    "How would you list discarded edges?",
+    [
+      "n=2, edges [[3,1,2],[1,1,2]]",
+      "shared edge connects both users",
+      "1"
+    ],
+    "Shared spanning forest"
+  ],
+  "1584": [
+    "Connect all distinct plane points at minimum total Manhattan edge cost.",
+    "Sorting every pair for Kruskal stores quadratic edges.",
+    "Track one cheapest link per outside point.",
+    "The cheapest crossing edge is safe by the cut property. Update distances from the newly added point only. Use edge weight, not accumulated path length.",
+    "class Solution {\npublic:\n    int minCostConnectPoints(vector<vector<int>>& p) {\n        int n = p.size(), r = 0;\n        vector<int> d(n, INT_MAX);\n        d[0] = 0;\n        for (int k = 0; k < n; k++) {\n            int u = -1;\n            for (int i = 0; i < n; i++)\n                if (d[i] >= 0 && (u < 0 || d[i] < d[u]))\n                    u = i;\n            r += d[u];\n            d[u] = -1;\n            for (int i = 0; i < n; i++)\n                d[i] = min(d[i],\n                           abs(p[i][0] - p[u][0]) + abs(p[i][1] - p[u][1]));\n        }\n        return r;\n    }\n};",
+    "O(n²) time and O(n) space",
+    "Har bahar wale point ka sasta link yaad rakh.",
+    "How could you return the tree?",
+    [
+      "[(0,0),(2,0),(2,1)]",
+      "take edges costing 2 then 1",
+      "3"
+    ],
+    "Dense Prim"
+  ],
+  "1654": [
+    "Reach x from zero using +a or -b without negatives, forbidden landings or consecutive backward jumps. Minimize jumps or return -1.",
+    "Unbounded search may never prove failure.",
+    "Store whether the last jump went backward.",
+    "Above M=max(target,forbidden), if a≥b only one net retreat of b is possible. If a<b, a peak above M+a+b can swap its forward-back pair to backward-forward when preceded by forward. A new record peak needs consecutive forwards. Track both arrival modes.",
+    "class Solution {\npublic:\n    int minimumJumps(vector<int>& f, int a, int b, int x) {\n        int m = x;\n        for (int i : f)\n            m = max(m, i);\n        m += a + b;\n        vector<array<int, 2>> v(m + 1, array<int, 2>{0, 0});\n        for (int i : f)\n            v[i] = {1, 1};\n        queue<array<int, 3>> q;\n        q.push({0, 0, 0});\n        v[0][0] = 1;\n        while (q.size()) {\n            auto [i, c, t] = q.front();\n            q.pop();\n            if (i == x)\n                return t;\n            if (i + a <= m && !v[i + a][0])\n                v[i + a][0] = 1, q.push({i + a, 0, t + 1});\n            if (!c && i >= b && !v[i - b][1])\n                v[i - b][1] = 1, q.push({i - b, 1, t + 1});\n        }\n        return -1;\n    }\n};",
+    "O(M+a+b) time and space",
+    "Pichhli jump peeche thi toh ab aage jao.",
+    "Why can position alone lose a route?",
+    [
+      "forbidden [1], a=3,b=2,x=4",
+      "0→3→6→4",
+      "3"
+    ],
+    "Bounded state BFS"
+  ],
+  "1765": [
+    "Assign nonnegative heights maximizing the peak with water at zero and orthogonal differences at most one. Water exists.",
+    "Scanning all water for every cell is quadratic in cells.",
+    "Nearest water bounds height.",
+    "Along a shortest water path height rises at most once per step. BFS distances attain all bounds together since neighboring distances differ by at most one. Seed every water cell.",
+    "class Solution {\npublic:\n    vector<vector<int>> highestPeak(vector<vector<int>>& g) {\n        int m = g.size(), n = g[0].size(), d[] = {1, 0, -1, 0, 1};\n        queue<pair<int, int>> q;\n        for (int i = 0; i < m; i++)\n            for (int j = 0; j < n; j++)\n                if (g[i][j])\n                    g[i][j] = 0, q.push({i, j});\n                else\n                    g[i][j] = -1;\n        while (q.size()) {\n            auto [i, j] = q.front();\n            q.pop();\n            for (int k = 0; k < 4; k++) {\n                int x = i + d[k], y = j + d[k + 1];\n                if (x >= 0 && y >= 0 && x < m && y < n && g[x][y] < 0)\n                    g[x][y] = g[i][j] + 1, q.push({x, y});\n            }\n        }\n        return g;\n    }\n};",
+    "O(mn) time and space",
+    "Saare paani se ek saath chalo.",
+    "How would fixed nonzero sources change this?",
+    [
+      "[[1,0],[0,0]]",
+      "opposite corner is two steps away",
+      "[[0,1],[1,2]]"
+    ],
+    "Multi-source BFS"
+  ],
+  "1905": [
+    "Count four-way land islands of the second binary grid fully contained in one island of the first equal-sized grid.",
+    "Comparing every pair of islands repeats membership checks.",
+    "Check corresponding cells during traversal.",
+    "Connected land stays connected if every cell exists in grid one. Finish marking even after a mismatch to avoid counting fragments.",
+    "class Solution {\npublic:\n    int countSubIslands(vector<vector<int>>& a, vector<vector<int>>& b) {\n        int m = b.size(), n = b[0].size(), d[] = {1, 0, -1, 0, 1}, r = 0;\n        for (int i = 0; i < m; i++)\n            for (int j = 0; j < n; j++)\n                if (b[i][j]) {\n                    queue<pair<int, int>> q;\n                    q.push({i, j});\n                    b[i][j] = 0;\n                    int ok = 1;\n                    while (q.size()) {\n                        auto [x, y] = q.front();\n                        q.pop();\n                        ok &= a[x][y];\n                        for (int k = 0; k < 4; k++) {\n                            int u = x + d[k], v = y + d[k + 1];\n                            if (u >= 0 && v >= 0 && u < m && v < n && b[u][v])\n                                b[u][v] = 0, q.push({u, v});\n                        }\n                    }\n                    r += ok;\n                }\n        return r;\n    }\n};",
+    "O(mn) time and space",
+    "Mismatch mile phir bhi poora island dekho.",
+    "How would you compute total qualifying area?",
+    [
+      "A=[10,01], B=[11,01]",
+      "top right lies on water in A",
+      "0"
+    ],
+    "Component validation"
+  ],
+  "1926": [
+    "Find the fewest orthogonal steps from the entrance to another open boundary cell, or -1. Plus signs block movement.",
+    "DFS over simple paths repeats cells exponentially.",
+    "Search in distance layers.",
+    "The first boundary reached after moving is closest. Mark open cells on enqueue to avoid duplicates and exclude the entrance even on the border.",
+    "class Solution {\npublic:\n    int nearestExit(vector<vector<char>>& g, vector<int>& e) {\n        int m = g.size(), n = g[0].size(), d[] = {1, 0, -1, 0, 1};\n        queue<array<int, 3>> q;\n        q.push({e[0], e[1], 0});\n        g[e[0]][e[1]] = '+';\n        while (q.size()) {\n            auto [i, j, t] = q.front();\n            q.pop();\n            if (t && (!i || !j || i == m - 1 || j == n - 1))\n                return t;\n            for (int k = 0; k < 4; k++) {\n                int x = i + d[k], y = j + d[k + 1];\n                if (x >= 0 && y >= 0 && x < m && y < n && g[x][y] == '.')\n                    g[x][y] = '+', q.push({x, y, t + 1});\n            }\n        }\n        return -1;\n    }\n};",
+    "O(mn) time and space",
+    "Gate ko khud exit mat gino.",
+    "How would you answer many entrance queries?",
+    [
+      "[+.+,...,+++], entrance (1,1)",
+      "move up to (0,1)",
+      "1"
+    ],
+    "Maze BFS"
+  ],
+  "2258": [
+    "Maximize initial wait before walking from top left to bottom right. Fire spreads after each move, walls block both. Return -1 if impossible or 1e9 if unlimited.",
+    "Simulating every wait repeats fire spread.",
+    "Earlier departure never hurts.",
+    "BFS from all fires gives deadlines. Binary search waits using BFS for earliest arrivals. Only shelter permits ties. Waiting a full grid size succeeds only if fire cannot reach the route.",
+    "class Solution {\npublic:\n    int maximumMinutes(vector<vector<int>>& g) {\n        int m = g.size(), n = g[0].size(), N = m * n, d[] = {1, 0, -1, 0, 1};\n        vector<int> fire(N, INT_MAX);\n        auto bfs = [&](int w) {\n            bool burn = w < 0;\n            vector<int> t(N, INT_MAX);\n            queue<int> q;\n            if (burn) {\n                for (int i = 0; i < N; i++)\n                    if (g[i / n][i % n] == 1)\n                        t[i] = 0, q.push(i);\n            } else {\n                if (w >= fire[0])\n                    return false;\n                t[0] = w;\n                q.push(0);\n            }\n            while (q.size()) {\n                int u = q.front();\n                q.pop();\n                for (int k = 0; k < 4; k++) {\n                    int x = u / n + d[k], y = u % n + d[k + 1], v = x * n + y;\n                    if (x < 0 || y < 0 || x >= m || y >= n || g[x][y] == 2 ||\n                        t[v] != INT_MAX)\n                        continue;\n                    int z = t[u] + 1;\n                    if (burn || z < fire[v] || (v == N - 1 && z == fire[v]))\n                        t[v] = z, q.push(v);\n                }\n            }\n            if (burn)\n                fire = t;\n            return t.back() != INT_MAX;\n        };\n        bfs(-1);\n        int l = -1, h = N + 1;\n        while (h - l > 1) {\n            int mid = (l + h) / 2;\n            if (bfs(mid))\n                l = mid;\n            else\n                h = mid;\n        }\n        return l == N ? 1000000000 : l;\n    }\n};",
+    "O(mn log(mn)) time and O(mn) space",
+    "Sirf ghar pe aag ke saath pahunch sakte ho.",
+    "Can reverse propagation avoid binary search?",
+    [
+      "[[0,0,0],[2,2,0],[1,2,0]]",
+      "walls isolate fire from top route",
+      "1000000000"
+    ],
+    "Fire deadlines"
+  ],
+  "2812": [
+    "Cross a square grid orthogonally maximizing the minimum Manhattan distance to any thief. At least one thief exists.",
+    "Enumerating paths repeats distance calculations.",
+    "First expand from all thieves.",
+    "BFS computes nearest distances. Pop the largest path minimum first since extending cannot improve it. Include both endpoints and allow thief cells with score zero.",
+    "class Solution {\npublic:\n    int maximumSafenessFactor(vector<vector<int>>& g) {\n        int n = g.size(), d[] = {1, 0, -1, 0, 1};\n        vector<int> a(n * n, -1);\n        queue<int> q;\n        auto near = [&](int u, auto fn) {\n            for (int k = 0; k < 4; k++) {\n                int i = u / n + d[k], j = u % n + d[k + 1];\n                if (i >= 0 && j >= 0 && i < n && j < n)\n                    fn(i * n + j);\n            }\n        };\n        for (int i = 0; i < n * n; i++)\n            if (g[i / n][i % n])\n                a[i] = 0, q.push(i);\n        while (q.size()) {\n            int u = q.front();\n            q.pop();\n            near(u, [&](int v) {\n                if (a[v] < 0)\n                    a[v] = a[u] + 1, q.push(v);\n            });\n        }\n        priority_queue<pair<int, int>> h;\n        h.push({a[0], 0});\n        while (h.size()) {\n            auto [s, u] = h.top();\n            h.pop();\n            if (a[u] < 0)\n                continue;\n            if (u == n * n - 1)\n                return s;\n            a[u] = -1;\n            near(u, [&](int v) {\n                if (a[v] >= 0)\n                    h.push({min(s, a[v]), v});\n            });\n        }\n        return 0;\n    }\n};",
+    "O(n² log(n+1)) time and O(n²) space",
+    "Raaste ki sabse kam safety badhao.",
+    "How would descending union find work?",
+    [
+      "[[0,1],[0,0]]",
+      "down then right has distances 1,2,1",
+      "1"
+    ],
+    "Widest path"
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "49": [
+    "Group lowercase English strings of length at most 100 by whether their letters can be rearranged to match. Preserve repeated and empty strings. Groups and their contents may appear in any order.",
+    "Compare each word with a representative of every existing group by counting letters. With all groups different, the number of comparisons is quadratic.",
+    "What description of a word stays unchanged when you shuffle its characters but still distinguishes aab from abb?",
+    "Build 26 counts in alphabet order and use the signature as a hash key. Two words share a key exactly when every letter has the same multiplicity. Each word has at most 100 characters, so a byte per count suffices. Use the full string as a key because zero counts embed null bytes.",
+    "class Solution {\npublic:\n    vector<vector<string>> groupAnagrams(vector<string>& strs) {\n        unordered_map<string, int> group;\n        vector<vector<string>> ans;\n        for (const auto& word : strs) {\n            string key(26, 0);\n            for (char c : word)\n                ++key[c - 'a'];\n            auto it = group.emplace(key, ans.size()).first;\n            if (it->second == (int)ans.size())\n                ans.emplace_back();\n            ans[it->second].push_back(word);\n        }\n        return ans;\n    }\n};",
+    "O(L + n) expected time for n words and L letters. O(n) extra space excluding the grouped output."
+  ],
+  "128": [
+    "In an unsorted integer array, return the length of the longest run of consecutive values in any order. Values range from -10^9 to 10^9. Ignore duplicates and aim for linear time. An empty array gives zero.",
+    "Sort and count successive distinct neighbors with gap one. Sorting alone takes O(n log n).",
+    "In a run like 7, 8, 9, 10, which value is worth starting a walk from?",
+    "Store distinct values in a hash set. Only a value missing its predecessor can begin a maximal run. From each such start, probe successive integers until the first gap. Every distinct value belongs to one walk. Iterate over the set so repeated starts in the input cannot rescan a long run.",
+    "class Solution {\npublic:\n    int longestConsecutive(vector<int>& nums) {\n        unordered_set<int> seen(nums.begin(), nums.end());\n        int best = 0;\n        for (int x : seen) {\n            if (seen.count(x - 1))\n                continue;\n            int end = x;\n            while (seen.count(end))\n                ++end;\n            best = max(best, end - x);\n        }\n        return best;\n    }\n};",
+    "O(n) expected time and O(n) extra space."
+  ],
+  "205": [
+    "Decide whether two equal-length ASCII strings can match by consistently replacing each source character with a distinct target character. A character may map to itself.",
+    "Check every pair of positions for agreement about whether their letters are equal. That takes quadratic time.",
+    "For each character occurrence, ask when you last saw its counterpart in each string.",
+    "Store the previous position plus one for each byte, with zero meaning unseen. At each position the two previous positions must agree. Matching histories force repeats to use the same partner and fresh letters to pair only with fresh letters. Check before updating both tables or a collision will be hidden.",
+    "class Solution {\npublic:\n    bool isIsomorphic(string s, string t) {\n        int a[128]{}, b[128]{};\n        for (int i = 0; i < (int)s.size(); ++i) {\n            int x = s[i], y = t[i];\n            if (a[x] != b[y])\n                return false;\n            a[x] = b[y] = i + 1;\n        }\n        return true;\n    }\n};",
+    "O(n) time and O(1) extra space for fixed ASCII tables."
+  ],
+  "290": [
+    "Check whether lowercase pattern letters correspond one-to-one to the space-separated words of s, in order. Every letter must consume exactly one word.",
+    "For each word, compare it with every earlier word and check whether the corresponding pattern letters agree. Repeated string comparisons can dominate the scan.",
+    "If two different letters both claim the same word, a dictionary keyed only by letters might miss the conflict.",
+    "Read one word per pattern letter. Compare the last position of that letter with the last position of the word. Matching positions certify the same earlier pairing, and two zeros introduce a new pair. Use one-based positions for this sentinel. Reject both an early end and any leftover word.",
+    "class Solution {\npublic:\n    bool wordPattern(string pattern, string s) {\n        istringstream in(s);\n        unordered_map<string, int> last;\n        int letter[26]{}, pos = 0;\n        string w;\n        for (char c : pattern) {\n            if (!(in >> w))\n                return false;\n            int& prev = letter[c - 'a'];\n            if (prev != last[w])\n                return false;\n            prev = last[w] = ++pos;\n        }\n        return !(in >> w);\n    }\n};",
+    "O(p + L) expected time and O(L) extra space for p pattern letters and L characters of text, including the stream copy."
+  ],
+  "525": [
+    "Find the longest contiguous segment of a binary array with equally many zeros and ones. Return its length, or zero if none exists.",
+    "For each left endpoint, tally zeros and ones while moving right. Even a long run of identical bits costs quadratic time.",
+    "Treat a zero as canceling one previous one. Look for two places where the running balance is identical.",
+    "Give ones weight +1 and zeros weight -1. Two equal prefix balances enclose a segment of weight zero. Keep the earliest index for each balance to maximize its distance to every later occurrence. Put balance zero at index -1 so a balanced prefix gets its full length.",
+    "class Solution {\npublic:\n    int findMaxLength(vector<int>& nums) {\n        int n = nums.size(), bal = n, best = 0;\n        vector<int> first(2 * n + 1, -2);\n        first[bal] = -1;\n        for (int i = 0; i < n; ++i) {\n            bal += nums[i] ? 1 : -1;\n            if (first[bal] == -2)\n                first[bal] = i;\n            else\n                best = max(best, i - first[bal]);\n        }\n        return best;\n    }\n};",
+    "O(n) time and O(n) extra space for balances from -n to n."
+  ],
+  "560": [
+    "Count nonempty contiguous slices whose sum is k. Values and k can be negative, and overlapping slices count separately.",
+    "Start at every index and extend a running sum to the right. This examines quadratically many endpoints, since overshooting k cannot rule out a later match.",
+    "Imagine cutting the array at two gaps. What should the sum before the first gap be if you know the sum before the second?",
+    "At prefix sum s, every earlier prefix equal to s - k gives a different valid start by subtraction. Seed zero once for slices starting at index zero. Add the full frequency before recording s, or k = 0 would count an empty slice.",
+    "class Solution {\npublic:\n    int subarraySum(vector<int>& nums, int k) {\n        unordered_map<int, int> freq{{0, 1}};\n        int sum = 0, ans = 0;\n        for (int x : nums) {\n            sum += x;\n            ans += freq[sum - k];\n            ++freq[sum];\n        }\n        return ans;\n    }\n};",
+    "O(n) expected time and O(n) extra space for prefix counts."
+  ],
+  "974": [
+    "Count nonempty contiguous subarrays whose sum is a multiple of the positive integer k. Entries may be negative and zero is divisible by k.",
+    "Accumulate sums from each start and test every end with modulo. The same suffixes get added repeatedly across O(n²) pairs.",
+    "Two numbers can differ by a multiple of k even if neither number is divisible by k.",
+    "Track prefix remainders. Equal remainders cancel in the difference of two prefixes, so add the number of earlier occurrences of the current remainder. Count the initial empty prefix once. C++ can produce a negative remainder, so shift it into [0, k) before indexing.",
+    "class Solution {\npublic:\n    int subarraysDivByK(vector<int>& nums, int k) {\n        vector<int> freq(k);\n        freq[0] = 1;\n        int r = 0, ans = 0;\n        for (int x : nums) {\n            r = (r + x) % k;\n            if (r < 0)\n                r += k;\n            ans += freq[r]++;\n        }\n        return ans;\n    }\n};",
+    "O(n + k) time including initialization and O(k) extra space."
+  ]
+}

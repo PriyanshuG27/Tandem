@@ -1,0 +1,155 @@
+{
+  "208": [
+    "Implement insertion, exact search and prefix lookup for nonempty lowercase words of length up to 2000.",
+    "Scan all stored words for each prefix. Even one failed query can inspect the entire dictionary.",
+    "What extra bit distinguishes a word from a path?",
+    "Each node represents exactly the letters on its path from the root. Create missing edges only during insertion. Reaching a node proves a prefix exists, but exact search also needs its end flag. Never clear an earlier flag when extending a word.",
+    "class Trie {\n    struct T {\n        int next[26]{};\n        bool end = false;\n    };\n    vector<T> t{T{}};\n    int walk(const string& s, bool add = false) {\n        int u = 0;\n        for (char c : s) {\n            int x = c - 'a';\n            if (!t[u].next[x]) {\n                if (!add)\n                    return -1;\n                t[u].next[x] = t.size();\n                t.emplace_back();\n            }\n            u = t[u].next[x];\n        }\n        return u;\n    }\n\npublic:\n    void insert(string s) {\n        int u = walk(s, true);\n        t[u].end = true;\n    }\n    bool search(string s) {\n        int u = walk(s);\n        return u >= 0 && t[u].end;\n    }\n    bool startsWith(string s) {\n        return walk(s) >= 0;\n    }\n};",
+    "O(L) time per operation for length L, O(P) storage for P distinct prefixes and O(1) working space.",
+    "Raasta mil gaya toh prefix hai, poore shabd ke liye end flag dekho.",
+    "How would you delete one copy while preserving shared prefixes?",
+    [
+      "Insert apple, then query app.",
+      "The path a-p-p exists, so startsWith returns true.",
+      "Its end flag is false, so search returns false.",
+      "Insert app and search again. The result is true."
+    ],
+    "Prefix trie"
+  ],
+  "211": [
+    "Store lowercase words and test whole patterns up to 25 characters long. Each of at most two dots matches exactly one letter.",
+    "Compare a pattern against every word of equal length. Common prefixes get checked repeatedly.",
+    "Branch only where the pattern gives you a choice.",
+    "After i characters, the current node spells a matching prefix of length i. Follow one edge for a letter and try each existing child for a dot. Accept only at a terminal node after consuming the entire pattern. A dot cannot skip a level.",
+    "class WordDictionary {\n    struct T {\n        int next[26]{};\n        bool end = false;\n    };\n    vector<T> t{T{}};\n    int walk(const string& s, bool add = false) {\n        int u = 0;\n        for (char c : s) {\n            int x = c - 'a';\n            if (!t[u].next[x]) {\n                if (!add)\n                    return -1;\n                t[u].next[x] = t.size();\n                t.emplace_back();\n            }\n            u = t[u].next[x];\n        }\n        return u;\n    }\n    bool match(const string& s, int i, int u) {\n        if (i == s.size())\n            return t[u].end;\n        if (s[i] == '.') {\n            for (int v : t[u].next)\n                if (v && match(s, i + 1, v))\n                    return true;\n            return false;\n        }\n        int v = t[u].next[s[i] - 'a'];\n        return v && match(s, i + 1, v);\n    }\n\npublic:\n    void addWord(string s) {\n        int u = walk(s, true);\n        t[u].end = true;\n    }\n    bool search(string s) {\n        return match(s, 0, 0);\n    }\n};",
+    "Insertion O(L), search O(L·26^d) worst case for d dots. O(P) trie storage and O(L) search stack.",
+    "Dot aaye toh ek level neeche har maujood bachche ko aazmao.",
+    "How would a wildcard matching any number of letters change the search state?",
+    [
+      "Add bad and bat. Search b.t.",
+      "Follow b, then let the dot consume a.",
+      "Follow t to a word ending.",
+      "Search returns true."
+    ],
+    "Trie with wildcard DFS"
+  ],
+  "212": [
+    "Find all listed words on a lowercase board up to 12 by 12. Move orthogonally without reusing a cell within a word. Word lengths are at most 10.",
+    "Run a separate board search for each word. Shared prefixes retrace the same paths.",
+    "Carry a dictionary node along with each board path.",
+    "Build one trie and extend a path only while it spells a prefix. Mark the current cell unavailable and restore it on return so sibling searches can use it. Clear a reported word ID to avoid duplicates, but keep exploring longer words below it.",
+    "class Solution {\npublic:\n    vector<string> findWords(vector<vector<char>>& b, vector<string>& w) {\n        struct T {\n            int go[26]{}, id = -1;\n        };\n        vector<T> t(1);\n        for (int i = 0; i < w.size(); ++i) {\n            int u = 0;\n            for (char c : w[i]) {\n                int x = c - 'a';\n                if (!t[u].go[x]) {\n                    t[u].go[x] = t.size();\n                    t.emplace_back();\n                }\n                u = t[u].go[x];\n            }\n            t[u].id = i;\n        }\n        int m = b.size(), n = b[0].size();\n        vector<string> ans;\n        auto dfs = [&](auto&& f, int i, int j, int u) -> void {\n            if (i < 0 || j < 0 || i >= m || j >= n || b[i][j] == '#')\n                return;\n            char c = b[i][j];\n            u = t[u].go[c - 'a'];\n            if (!u)\n                return;\n            if (t[u].id >= 0) {\n                ans.push_back(w[t[u].id]);\n                t[u].id = -1;\n            }\n            b[i][j] = '#';\n            f(f, i + 1, j, u);\n            f(f, i - 1, j, u);\n            f(f, i, j + 1, u);\n            f(f, i, j - 1, u);\n            b[i][j] = c;\n        };\n        for (int i = 0; i < m; ++i)\n            for (int j = 0; j < n; ++j)\n                dfs(dfs, i, j, 0);\n        return ans;\n    }\n};",
+    "O(D+mn·3^L+R) time for D dictionary letters, board m by n, maximum length L and R output characters. O(D+L) auxiliary space.",
+    "Jis raaste ka prefix trie mein na mile, use wahin rok do.",
+    "How could you prune a subtree once all its words have been reported?",
+    [
+      "Board rows ab, cd. Words ab, abd, aba.",
+      "Start at a and go right to b. Report ab.",
+      "Returning to a is forbidden, but moving down gives abd.",
+      "Return [ab,abd]."
+    ],
+    "Trie-guided backtracking"
+  ],
+  "421": [
+    "Maximize nums[i] XOR nums[j] over a nonempty array of nonnegative signed 32-bit integers. The indices may coincide.",
+    "Try all pairs. Quadratic work is too much for 200000 numbers.",
+    "An improvement at the highest undecided bit outweighs every lower bit combined.",
+    "For each number walk a binary trie from bit 30 downward. Choose the opposite bit whenever possible to set that XOR bit. Staying on one path ensures a real partner realizes every decision. If forced to match, descend anyway to resolve lower bits.",
+    "class Solution {\npublic:\n    int findMaximumXOR(vector<int>& nums) {\n        vector<array<int, 2>> t(1);\n        int ans = 0;\n        for (int x : nums) {\n            int u = 0;\n            for (int i = 30; i >= 0; --i) {\n                int b = x >> i & 1;\n                if (!t[u][b]) {\n                    t[u][b] = t.size();\n                    t.push_back({});\n                }\n                u = t[u][b];\n            }\n            u = 0;\n            int score = 0;\n            for (int i = 30; i >= 0; --i) {\n                int b = x >> i & 1;\n                if (t[u][b ^ 1]) {\n                    b ^= 1;\n                    score |= 1 << i;\n                }\n                u = t[u][b];\n            }\n            ans = max(ans, score);\n        }\n        return ans;\n    }\n};",
+    "O(31n) time and O(31n) auxiliary space.",
+    "Sabse badi bit se shuru karo aur mauka mile toh ulti bit chuno.",
+    "How would you return the two original indices as well?",
+    [
+      "Input [3,5,6]. Use three relevant bits.",
+      "For 011 choose a leading 1, leaving 101 and 110.",
+      "Opposite to the middle 1 is 0, selecting 101.",
+      "011 XOR 101 is 110. The maximum is 6."
+    ],
+    "Greedy binary trie"
+  ],
+  "648": [
+    "In a single-space-separated lowercase sentence, replace each word by its shortest dictionary prefix. Keep unmatched words unchanged.",
+    "Try every root against every word. Roots sharing their first letters duplicate comparisons.",
+    "Read a word from left to right and stop at the first terminal node.",
+    "Build a trie of roots. Each successful edge extends the matched prefix by one, so the first terminal is necessarily shortest. If an edge is missing before that, no longer root can fit. Keep the entire original word in that case.",
+    "class Solution {\npublic:\n    string replaceWords(vector<string>& dict, string sentence) {\n        struct T {\n            int go[26]{};\n            bool end = false;\n        };\n        vector<T> t(1);\n        for (auto& s : dict) {\n            int u = 0;\n            for (char c : s) {\n                int x = c - 'a';\n                if (!t[u].go[x]) {\n                    t[u].go[x] = t.size();\n                    t.emplace_back();\n                }\n                u = t[u].go[x];\n            }\n            t[u].end = true;\n        }\n        istringstream in(sentence);\n        string w, out;\n        while (in >> w) {\n            int u = 0;\n            for (int i = 0; i < w.size(); ++i) {\n                u = t[u].go[w[i] - 'a'];\n                if (!u)\n                    break;\n                if (t[u].end) {\n                    w.resize(i + 1);\n                    break;\n                }\n            }\n            if (!out.empty())\n                out += ' ';\n            out += w;\n        }\n        return out;\n    }\n};",
+    "O(D+S) time and auxiliary space for D dictionary characters and S sentence characters including the input stream copy.",
+    "Pehli baar jahan root khatam ho, wahin ruk jao.",
+    "How would you preserve punctuation and arbitrary spacing?",
+    [
+      "Roots cat, cattle and rat, sentence 'cattle ran'.",
+      "At cat the first root ends, so skip tle.",
+      "In ran the n edge is missing. Keep ran.",
+      "Return 'cat ran'."
+    ],
+    "Shortest prefix trie"
+  ],
+  "677": [
+    "Assign integer values to lowercase keys of length 1 to 50. Reusing a key replaces its value. Query the sum over keys beginning with a given nonempty prefix.",
+    "Scan all key-value pairs on each query. Cost grows with unrelated keys.",
+    "How much does an overwrite actually change each prefix sum?",
+    "Store the exact value at the final node and a subtree total at every node. Find the previous value, then add only the difference along the key path. Those nodes represent exactly the affected prefixes. A missing query edge contributes zero.",
+    "class MapSum {\n    struct T {\n        int go[26]{}, val = 0, total = 0;\n    };\n    vector<T> t{T{}};\n\npublic:\n    void insert(string key, int val) {\n        int u = 0;\n        for (char c : key) {\n            int x = c - 'a';\n            if (!t[u].go[x]) {\n                t[u].go[x] = t.size();\n                t.emplace_back();\n            }\n            u = t[u].go[x];\n        }\n        int delta = val - t[u].val;\n        t[u].val = val;\n        u = 0;\n        for (char c : key) {\n            u = t[u].go[c - 'a'];\n            t[u].total += delta;\n        }\n    }\n    int sum(string prefix) {\n        int u = 0;\n        for (char c : prefix) {\n            u = t[u].go[c - 'a'];\n            if (!u)\n                return 0;\n        }\n        return t[u].total;\n    }\n};",
+    "O(L) time per operation, O(P) stored nodes for distinct prefixes and O(1) extra working space.",
+    "Purani value ghata kar sirf farq har prefix mein jodo.",
+    "How could you support removing all keys under a prefix?",
+    [
+      "Insert apple with 3 and app with 2.",
+      "Prefix ap now totals 5.",
+      "Replace apple by 1, adding -2 along its path.",
+      "sum(ap) returns 3."
+    ],
+    "Trie with prefix totals"
+  ],
+  "720": [
+    "Find the longest lowercase dictionary word whose every nonempty prefix is also listed. Break ties alphabetically and return an empty string if none qualifies.",
+    "Construct and look up every prefix of every word. Copying prefixes costs quadratic time per word.",
+    "A missing intermediate word invalidates the entire branch.",
+    "Mark complete words in a trie. Descend only into marked children, so each visited path already satisfies the prefix rule. Visit letters from a to z and keep only strict length improvements. Replacing on ties would lose the earlier spelling.",
+    "class Solution {\npublic:\n    string longestWord(vector<string>& words) {\n        struct T {\n            int go[26]{}, id = -1;\n        };\n        vector<T> t(1);\n        for (int i = 0; i < words.size(); ++i) {\n            int u = 0;\n            for (char c : words[i]) {\n                int x = c - 'a';\n                if (!t[u].go[x]) {\n                    t[u].go[x] = t.size();\n                    t.emplace_back();\n                }\n                u = t[u].go[x];\n            }\n            t[u].id = i;\n        }\n        int best = -1;\n        auto dfs = [&](auto&& self, int u) -> void {\n            for (int v : t[u].go)\n                if (v && t[v].id >= 0) {\n                    int i = t[v].id;\n                    if (best < 0 || words[i].size() > words[best].size())\n                        best = i;\n                    self(self, v);\n                }\n        };\n        dfs(dfs, 0);\n        return best < 0 ? \"\" : words[best];\n    }\n};",
+    "O(D) time and space for D total characters including the trie and recursion.",
+    "Beech ka prefix dictionary mein nahi hai toh uski poori branch chhod do.",
+    "What if exactly one missing prefix were allowed?",
+    [
+      "Words a, ap, app, ape, bat.",
+      "Follow a then ap. Ignore b because it is unmarked.",
+      "Visit ape before app and retain ape on the tie.",
+      "Return ape."
+    ],
+    "Terminal-only trie DFS"
+  ],
+  "820": [
+    "Minimize the length of a reference string encoding lowercase words of length 1 to 7. Each word starts at some index and ends just before the next #.",
+    "Compare every pair for suffix containment. Most comparisons cannot eliminate a word.",
+    "Read from the delimiter backward. Which paths share letters?",
+    "Insert each word backward. A word ending at an internal node is a suffix of a longer word and can reuse its delimiter. Distinct leaves cannot share an ending, so each needs its depth plus one. Repeated words reach the same leaf and count once.",
+    "class Solution {\npublic:\n    int minimumLengthEncoding(vector<string>& words) {\n        struct T {\n            int go[26]{}, depth = 0;\n            bool leaf = true;\n        };\n        vector<T> t(1);\n        for (auto& s : words) {\n            int u = 0;\n            for (int i = int(s.size()) - 1; i >= 0; --i) {\n                int x = s[i] - 'a';\n                if (!t[u].go[x]) {\n                    t[u].leaf = false;\n                    t[u].go[x] = t.size();\n                    t.emplace_back();\n                    t.back().depth = t[u].depth + 1;\n                }\n                u = t[u].go[x];\n            }\n        }\n        int ans = 0;\n        for (auto& node : t)\n            if (node.leaf)\n                ans += node.depth + 1;\n        return ans;\n    }\n};",
+    "O(D) time and auxiliary space for D input letters.",
+    "Shabd ulta padho, tab common suffix ek hi raaste par milega.",
+    "How would you also return a start index for each original word?",
+    [
+      "Words time, me, bell, time.",
+      "Reversed me ends inside emit and both copies of time coincide.",
+      "The two leaves each need four letters and one delimiter.",
+      "time#bell# has minimum length 10."
+    ],
+    "Reversed suffix trie"
+  ],
+  "1268": [
+    "After each typed lowercase letter, suggest up to three lexicographically smallest distinct products starting with the full prefix. There are at most 1000 products.",
+    "Rescan and sort matching products for every keystroke. Earlier comparisons are wasted.",
+    "Feed a trie products in the order you want to display them.",
+    "Sort once, then record the first three product indices passing through each prefix node. All later arrivals rank behind those three. Walk one edge per keystroke. Once a prefix fails, append empty lists for every remaining character instead of restarting.",
+    "class Solution {\npublic:\n    vector<vector<string>> suggestedProducts(vector<string>& p, string word) {\n        struct T {\n            int go[26]{};\n            vector<int> best;\n        };\n        vector<T> t(1);\n        sort(p.begin(), p.end());\n        for (int i = 0; i < p.size(); ++i) {\n            int u = 0;\n            for (char c : p[i]) {\n                int x = c - 'a';\n                if (!t[u].go[x]) {\n                    t[u].go[x] = t.size();\n                    t.emplace_back();\n                }\n                u = t[u].go[x];\n                if (t[u].best.size() < 3)\n                    t[u].best.push_back(i);\n            }\n        }\n        vector<vector<string>> ans;\n        int u = 0;\n        for (char c : word) {\n            ans.emplace_back();\n            if (u >= 0)\n                u = t[u].go[c - 'a'];\n            if (u <= 0) {\n                u = -1;\n                continue;\n            }\n            for (int i : t[u].best)\n                ans.back().push_back(p[i]);\n        }\n        return ans;\n    }\n};",
+    "O(nL log n+D+Q+R) time for n products of max length L, D total letters, Q typed letters and R returned characters. O(D+log n) auxiliary space.",
+    "Products ko pehle sort karo, phir har prefix par bas pehle teen naam rakho.",
+    "How would you keep suggestions current when products are deleted?",
+    [
+      "Products car, cart, cat, cup. Type cu.",
+      "At c the first three sorted entries are car, cart, cat.",
+      "At cu only cup remains.",
+      "Return [[car,cart,cat],[cup]]."
+    ],
+    "Sorted trie with top three"
+  ]
+}
