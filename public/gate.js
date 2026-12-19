@@ -1,4 +1,4 @@
-import {recoveryMaterial,inviteMaterial,newVault,lockVault,encryptPrivate,encryptShared,rememberWrap,rememberedWrap,forgetWrap} from './crypto.js'
+import {recoveryMaterial,inviteMaterial,shortInvitation,shortJoin,normaliseShort,downloadRecovery,newVault,lockVault,encryptPrivate,encryptShared,rememberWrap,rememberedWrap,forgetWrap} from './crypto.js'
 const app=document.querySelector('#app')
 async function call(body,profile){
  const headers={'Content-Type':'application/json','X-Tandem':'1'}
@@ -9,13 +9,14 @@ async function call(body,profile){
  return result
 }
 function credentials(recovery,invitation,commit){
- app.innerHTML='<section class="auth-card"><strong>Tandem / Study desk</strong><h1>Save your recovery code</h1><p>This personal code unlocks your encrypted data. Save it somewhere private before continuing. It cannot be retrieved from the server.</p><label>Recovery code<textarea readonly rows="3" spellcheck="false"></textarea></label><button class="btn" id="copy-recovery">Copy recovery code</button><div id="invitation"></div><label class="auth-check"><input type="checkbox"> I have saved my recovery code securely.</label><button class="primary" id="continue" disabled>Secure and open study desk →</button><small role="alert"></small></section>'
+ app.innerHTML='<section class="auth-card"><strong>Tandem / Study desk</strong><h1>Save your recovery code</h1><p>This personal code unlocks your encrypted data. Save it somewhere private before continuing. It cannot be retrieved from the server.</p><label>Recovery code<textarea readonly rows="3" spellcheck="false"></textarea></label><div class="recovery-actions"><button class="btn" id="copy-recovery">Copy code</button><button class="btn" id="download-recovery">Download .txt</button></div><div id="invitation"></div><label class="auth-check"><input type="checkbox"> I have saved my recovery code securely.</label><button class="primary" id="continue" disabled>Secure and open study desk →</button><small role="alert"></small></section>'
  const field=app.querySelector('textarea')
  field.value=recovery.code
  app.querySelector('#copy-recovery').onclick=async()=>{try{await navigator.clipboard.writeText(field.value);app.querySelector('#copy-recovery').textContent='Copied'}catch{field.select()}}
+ app.querySelector('#download-recovery').onclick=()=>downloadRecovery(recovery.code)
  if(invitation){
  const container=app.querySelector('#invitation')
- container.innerHTML='<p>Share this one-time invitation with your partner after completing setup.</p><label>Invitation code<input readonly spellcheck="false"></label><button class="btn">Copy invitation</button>'
+ container.innerHTML='<p>Share this one-time invitation with your partner after completing setup. It expires after 30 minutes.</p><label>Invitation code<input class="short-code" readonly spellcheck="false"></label><button class="btn">Copy invitation</button>'
  container.querySelector('input').value=invitation.code
  container.querySelector('button').onclick=async()=>{try{await navigator.clipboard.writeText(invitation.code);container.querySelector('button').textContent='Copied'}catch{container.querySelector('input').select()}}
  }
@@ -29,9 +30,18 @@ function credentials(recovery,invitation,commit){
 async function enrol(mode,data){
  const name=data.name.trim().slice(0,26)
  if(!name)throw Error('Enter your display name.')
- const recovery=await recoveryMaterial(),invitation=await inviteMaterial(mode==='joinSpace'?data.code:undefined)
+ const recovery=await recoveryMaterial()
+ let invitation
+ if(mode==='create')invitation=await shortInvitation()
+ else if(/^TI2-/i.test(data.code.trim()))invitation=await inviteMaterial(data.code)
+ else {
+ const code=normaliseShort(data.code)
+ invitation=await shortJoin(code,await call({op:'lookupInvite',code}))
+ }
  const uid=crypto.randomUUID(),room=crypto.randomUUID(),vault=newVault(invitation.pairing)
- const state={},payload={op:mode,profileId:uid,room,proof:recovery.proof,inviteProof:invitation.proof,vault:await lockVault(recovery.wrap,uid,vault),state:await encryptPrivate(vault,uid,0,name,state),shared:await encryptShared(invitation.pairing,uid,0,name,state,room)}
+ const state={},pair=invitation.pairing,payload={profileId:uid,room,proof:recovery.proof,vault:await lockVault(recovery.wrap,uid,vault),state:await encryptPrivate(vault,uid,0,name,state)}
+ if(pair.mode==='short')Object.assign(payload,{op:mode==='create'?'createShort':'joinShortSpace',code:invitation.code,tag:pair.tag,publicKey:pair.publicKey,expectedPeer:pair.expectedPeer})
+ else Object.assign(payload,{op:mode,inviteProof:invitation.proof,shared:await encryptShared(pair,uid,0,name,state,room)})
  credentials(recovery,mode==='create'?invitation:null,async()=>{
  rememberWrap(uid,recovery.wrap)
  await call(payload)

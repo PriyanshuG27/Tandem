@@ -1,6 +1,6 @@
 import icons from './icons.js'
 import {trace,examples} from './trace.js'
-import {activePair,decryptSnapshot,encryptPrivate,encryptShared,inviteMaterial,lockVault,recoveryMaterial,randomKey,rememberedWrap,rememberWrap,forgetWrap} from './crypto.js'
+import {activePair,decryptSnapshot,encryptPrivate,encryptShared,inviteMaterial,shortInvitation,shortJoin,normaliseShort,downloadRecovery,lockVault,recoveryMaterial,randomKey,rememberedWrap,rememberWrap,forgetWrap} from './crypto.js'
 const $=s=>document.querySelector(s),app=$('#app'),modal=$('#modal'),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const ic=(k,n=20)=>'<svg aria-hidden="true" viewBox="0 0 24 24" width="'+n+'" height="'+n+'" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+(icons[k]||'')+'</svg>'
 const btn=(a,t,i='',style='btn')=>'<button type="button" class="'+style+'" data-a="'+a+'">'+(i?ic(i,17):'')+t+'</button>'
@@ -8,7 +8,7 @@ const ib=(a,i,label)=>'<button type="button" class="icon" title="'+label+'" aria
 const fmt=s=>[Math.floor(s/60),s%60].map(x=>String(x).padStart(2,'0')).join(':')
 const when=t=>new Date(t).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
 const drafts={}
-let timeout,visibleInvite=null
+let timeout
 function toast(t){$('#toast').textContent=t;$('#toast').className='show';clearTimeout(timeout);timeout=setTimeout(()=>$('#toast').className='',3400)}
 let profileId
 async function api(body){
@@ -28,6 +28,8 @@ if(!rows[id])id=560
 if(!L[id]||id!==560){tab='Practice';step=0}
 S.records??={};S.notes??={};S.mocks??={};S.chat??=[];S.az??={}
 const me=()=>U.name==='Learner'?'You':U.name,latest=(i,r=S.records)=>r?.[i]?.at(-1),done=i=>!!latest(i)&&latest(i).result!=='Stuck'
+const inviteCode=()=>U.hasInvite?U.vault.pairing?.code||null:null
+const partnerLabel=()=>U.handshake||U.pairError?'Verify partner':'Invite partner'
 const mycount=()=>Object.keys(S.records).filter(done).length
 const due=()=>Object.keys(S.records).filter(i=>latest(i)?.due<=Date.now())
 const link=i=>'https://leetcode.com/problems/'+rows[i][3].toLowerCase().replace(/['()`]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/-$/,'')+'/'
@@ -47,7 +49,7 @@ const focused=document.body.classList.contains('focus')
 document.body.className=dark?'dark':''
 if(focused)document.body.classList.add('focus')
 let nav=routes.map(([k,i,t])=>'<button class="nav '+(k===page?'on':'')+'" title="'+t+'" aria-label="'+t+'" data-a="'+k+'">'+ic(i,21)+'<span>'+t+'</span></button>').join('')
-app.innerHTML='<header>'+brand+'<div class="crumb">'+btn('today','Day '+String(day).padStart(2,0),'','text')+'<em>/</em><span>'+esc(D.days[day-1][1])+'</span>'+(page==='desk'?'<em>/</em><b>#'+id+'</b>':'')+'</div><div class="headerEnd">'+(peer?btn('room',avatar(me())+avatar(peer.name,'second')+'<span>'+(peer.online?'2 online':'Together')+'</span>','','people'):btn('invite','Invite partner','UserPlus','invite'))+ib('search','Search','Find a problem')+ib('focus','Maximize','Toggle focus view')+'</div></header><div class="layout"><nav>'+nav+'<div class="spacer"></div>'+ib('settings','Settings','Profile and data')+'</nav>'+body+'</div>'
+app.innerHTML='<header>'+brand+'<div class="crumb">'+btn('today','Day '+String(day).padStart(2,0),'','text')+'<em>/</em><span>'+esc(D.days[day-1][1])+'</span>'+(page==='desk'?'<em>/</em><b>#'+id+'</b>':'')+'</div><div class="headerEnd">'+(peer?btn('room',avatar(me())+avatar(peer.name,'second')+'<span>'+(peer.online?'2 online':'Together')+'</span>','','people'):btn('invite',partnerLabel(),'UserPlus','invite'))+ib('search','Search','Find a problem')+ib('focus','Maximize','Toggle focus view')+'</div></header><div class="layout"><nav>'+nav+'<div class="spacer"></div>'+ib('settings','Settings','Profile and data')+'</nav>'+body+'</div>'
 tick()
 }
 function field(l,input){return '<label>'+l+input+'</label>'}
@@ -199,31 +201,46 @@ if(now.width>0&&!matchMedia('(prefers-reduced-motion:reduce)').matches)el.animat
 }
 async function encryptedUpdate(vault=U.vault){
  const version=U.version+1
- return {version:U.version,pairTag:U.pairTag,state:await encryptPrivate(vault,profileId,version,U.name,S),shared:await encryptShared(activePair(vault,U.pairTag),profileId,version,U.name,S,U.room)}
+ return {version:U.version,pairTag:U.pairTag,state:await encryptPrivate(vault,profileId,version,U.name,S),shared:await encryptShared(U.pairError?null:activePair(vault,U.pairTag),profileId,version,U.name,S,U.room)}
 }
 async function save(message='Saved'){
 if(saving)throw Error('Save in progress. Try again in a moment.');saving=true
 try{let r=await api({op:'save',...await encryptedUpdate()});U.version=r.version;if(message)toast(message);return true}finally{saving=false}}
-async function refresh(body){
+async function refresh(body,force=false){
 let raw=await api(body)
 if(saving||raw.version<U.version)return
 let v=await decryptSnapshot(wrap,raw)
 if(saving||v.version<U.version)return
 let old=JSON.stringify(peer),changed=v.version>U.version
-if((changed||old!==JSON.stringify(v.partner))&&!body&&(modal.open||document.activeElement?.matches('input,textarea,select')||playing))return
+const roomChanged=v.peerPublic!==U.peerPublic||v.pairTag!==U.pairTag||v.handshake?.confirmed!==U.handshake?.confirmed||v.hasInvite!==U.hasInvite||v.pairError!==U.pairError
+if((changed||old!==JSON.stringify(v.partner))&&!body&&!force&&(modal.open||document.activeElement?.matches('input,textarea,select')||playing))return
 if(changed){S={records:{},notes:{},chat:[],az:{},mocks:{},...v.state};day=S.day||1}
-if(!v.hasInvite||v.partner||v.pairTag!==U.pairTag)visibleInvite=null
 U=v;peer=v.partner
-if((changed||old!==JSON.stringify(peer))&&!modal.open&&!document.activeElement.matches('input,textarea,select')&&!playing)render()
+if((changed||roomChanged||old!==JSON.stringify(peer))&&!modal.open&&!document.activeElement.matches('input,textarea,select')&&!playing)render()
 }
 setInterval(()=>{if(!document.hidden&&!saving)refresh().catch(()=>{})},12000)
-function roomDialog(){popup('Private study room',peer?'<p>Connected to '+esc(peer.name)+'. Leaving keeps each person’s own attempts and notes.</p>'+btn('leave','Leave room','Users'):'<p>Create a one-time encrypted invitation and send it privately, or join with a code. Your shared progress becomes visible to your partner.</p>'+field('Your name','<input id="name" maxlength="26" value="'+esc(U.name==='Learner'?'':U.name)+'" placeholder="Enter a display name">')+(visibleInvite?'<div class="tools"><textarea readonly rows="3">'+esc(visibleInvite)+'</textarea>'+btn('copy','Copy code','Copy')+'</div>':'')+btn('new',U.hasInvite?'Replace code':'Create code','Link','primary')+'<hr>'+field('Partner’s invite code','<input id="code" placeholder="TI2-…" type="password" autocomplete="off">')+btn('join','Join room','Users'))}
+function roomDialog(){
+ const leave=btn('leave','Leave room','Users')
+ if(U.pairError)return popup('Verify your partner','<p>'+esc(U.pairError)+'</p>'+leave)
+ if(peer)return popup('Private study room','<p>Connected to '+esc(peer.name)+'. Leaving keeps each person’s own attempts and notes.</p>'+leave)
+ if(U.handshake){
+ const check=btn('checkPair','Check connection','RotateCcw')
+ if(U.handshake.confirmed)return popup('Waiting for your partner','<p>You verified your partner. Ask them to verify their safety code too.</p>'+check+leave)
+ return popup('Verify your partner','<p>Compare this safety code with your partner directly. Enter the code shown on their device to unlock shared progress.</p><div class="safety-code">'+esc(U.handshake.safety)+'</div>'+field('Safety code from your partner','<input id="partnerSafety" placeholder="0000-0000-0000-0000" autocomplete="off" spellcheck="false">')+btn('confirmPair','Verify and connect','LockKeyhole','primary')+check+leave)
+ }
+ const code=inviteCode()
+ return popup('Private study room','<p>Share a six-character invitation. It expires in 30 minutes and works once.</p>'+field('Your name','<input id="name" maxlength="26" value="'+esc(U.name==='Learner'?'':U.name)+'" placeholder="Enter a display name">')+(code?'<div class="tools"><input class="short-code" readonly value="'+esc(code)+'">'+btn('copy','Copy code','Copy')+'</div>'+btn('checkPair','Check for partner','RotateCcw'):'')+btn('new',U.hasInvite?'Replace code':'Create code','Link','primary')+'<hr>'+field('Partner’s invite code','<input id="code" placeholder="ABC234" autocomplete="off" spellcheck="false">')+btn('join','Join room','Users'))
+}
 async function pairRoom(action,code){
- const invitation=await inviteMaterial(action==='join'?code:undefined)
+ let invitation
+ if(action==='new')invitation=await shortInvitation()
+ else if(/^TI2-/i.test(code.trim()))invitation=await inviteMaterial(code)
+ else {const short=normaliseShort(code);invitation=await shortJoin(short,await api({op:'lookupInvite',code:short}))}
  const vault={...U.vault,pairing:invitation.pairing}
- const shared=await encryptShared(invitation.pairing,profileId,U.version,U.name,S,action==='join'?null:U.room)
- await refresh({op:action==='join'?'join':'invite',version:U.version,pairTag:U.pairTag,inviteProof:invitation.proof,vault:await lockVault(wrap,profileId,vault),shared})
- if(action==='new')visibleInvite=invitation.code
+ const pair=invitation.pairing,payload={version:U.version,pairTag:U.pairTag,vault:await lockVault(wrap,profileId,vault)}
+ if(pair.mode==='short')Object.assign(payload,{op:action==='join'?'joinShort':'inviteShort',code:invitation.code,tag:pair.tag,publicKey:pair.publicKey,expectedPeer:pair.expectedPeer})
+ else Object.assign(payload,{op:'join',inviteProof:invitation.proof,shared:await encryptShared(pair,profileId,U.version,U.name,S,null)})
+ await refresh(payload,true)
 }
 async function copy(t){try{await navigator.clipboard.writeText(t);toast('Copied')}catch{popup('Copy text','<textarea readonly rows="6">'+esc(t)+'</textarea>')}}
 let mockInt
@@ -268,18 +285,28 @@ try{await save('Logged · review in '+gap+' days')}catch(e){arr.pop();throw e}
 clock={};pause();hint=0;modal.close();await refresh();return desk()}
 if(a==='compare'){if(!peer)return roomDialog()
 return popup('Compare · #'+id,'<h3>Your attempts</h3>'+history(id)+'<h3>'+esc(peer.name)+'</h3>'+(latest(id)?history(id,peer.records):'<p>Log your attempt first to reveal their approach.</p>'))}
-if(a==='invite')return roomDialog()
-if(a==='copy')return copy(visibleInvite)
+if(a==='invite'){await refresh(undefined,true);return roomDialog()}
+if(a==='copy')return copy(inviteCode())
+if(a==='checkPair'){await refresh(undefined,true);return roomDialog()}
+if(a==='confirmPair'){
+ const handshake=U.handshake
+ const entered=$('#partnerSafety').value.replace(/[^a-fA-F0-9]/g,'').toUpperCase()
+ if(!handshake||entered!==handshake.safety.replaceAll('-',''))throw Error('Safety codes do not match. Check with your partner before continuing.')
+ const vault={...U.vault,pairing:{...U.vault.pairing,key:handshake.key,peerPublic:handshake.peerPublic,confirmed:true}}
+ await refresh({op:'confirmPair',peerPublic:handshake.peerPublic,vault:await lockVault(wrap,profileId,vault),...await encryptedUpdate(vault)},true)
+ render();return roomDialog()
+}
 if(a==='new'||a==='join'||a==='rename'){
 let name=$('#name').value.trim();if(!name)throw Error('Enter your name first.')
 if(a==='rename'){let b=Number($('#baseCount').value);if(!Number.isInteger(b)||b<0||b>10000)throw Error('Use a whole number from 0 to 10,000.');S.baseline=b}
 U.name=name;await save('');if(a!=='rename')await pairRoom(a,$('#code')?.value)
-if(a==='new')roomDialog();else modal.close();return render()}
+if(a==='new'||a==='join'){render();return roomDialog()}else modal.close();return render()}
 if(a==='leave'){if(!confirm('Disconnect both study partners?'))return;await refresh({op:'leave',version:U.version,pairTag:U.pairTag});modal.close();return render()}
 if(a==='send'){let text=$('#message').value.trim();if(!text)return;S.chat.push({t:Date.now(),text,room:U.room});try{await save('Sent')}catch(e){S.chat.pop();throw e}return render()}
 if(a==='settings')return profile()
-if(a==='rotateRecovery'){pendingRecovery=await recoveryMaterial();return popup('Save your new recovery code','<p>Save this code privately before activating it. Activation replaces your current recovery code and signs out other devices.</p><textarea id="newRecovery" readonly rows="3">'+esc(pendingRecovery.code)+'</textarea>'+btn('copyRecovery','Copy recovery code','Copy')+'<p><label><input type="checkbox" id="savedRecovery"> I have saved the new code.</label></p>'+btn('activateRecovery','Activate recovery code','LockKeyhole','primary'))}
+if(a==='rotateRecovery'){pendingRecovery=await recoveryMaterial();return popup('Save your new recovery code','<p>Save this code privately before activating it. Activation replaces your current recovery code and signs out other devices.</p><textarea id="newRecovery" readonly rows="3">'+esc(pendingRecovery.code)+'</textarea><div class="recovery-actions">'+btn('copyRecovery','Copy code','Copy')+btn('downloadRecovery','Download .txt','Download')+'</div><p><label><input type="checkbox" id="savedRecovery"> I have saved the new code.</label></p>'+btn('activateRecovery','Activate recovery code','LockKeyhole','primary'))}
 if(a==='copyRecovery')return copy($('#newRecovery').value)
+if(a==='downloadRecovery'&&pendingRecovery)return downloadRecovery(pendingRecovery.code)
 if(a==='activateRecovery'){
  if(!pendingRecovery||!$('#savedRecovery').checked)throw Error('Save your new recovery code first.')
  if(saving)throw Error('Save in progress. Try again.')
@@ -307,3 +334,4 @@ document.addEventListener('input',e=>{if(e.target.id==='note')drafts[id]=e.targe
 document.addEventListener('change',e=>{if(e.target.dataset.az){S.az[e.target.dataset.az]=Math.min(Number(e.target.max),Math.max(0,Math.floor(Number(e.target.value))));e.target.value=S.az[e.target.dataset.az];save().catch(e=>toast(e.message))}})
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('focus');if((e.ctrlKey||e.metaKey)&&e.key==='k'&&!modal.open){e.preventDefault();act('search')}})
 render()
+if(U.handshake&&!U.handshake.confirmed)roomDialog()

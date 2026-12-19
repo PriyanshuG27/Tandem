@@ -27,6 +27,39 @@ export async function inviteMaterial(code='TI2-'+randomKey()){
  const secret=match[1].toLowerCase(),proof=await derive(secret,'invite authentication')
  return {code:'TI2-'+secret,proof,pairing:{tag:await hash(proof),key:await derive(secret,'room encryption')}}
 }
+const inviteAlphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+export function normaliseShort(code){
+ const value=String(code??'').trim().toUpperCase()
+ if(!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(value))throw Error('Enter the six-character invitation code.')
+ return value
+}
+async function exchangeKey(){
+ const keys=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits'])
+ return {publicKey:b64(new Uint8Array(await crypto.subtle.exportKey('raw',keys.publicKey))),privateKey:await crypto.subtle.exportKey('jwk',keys.privateKey)}
+}
+export async function shortInvitation(){
+ const code=Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>inviteAlphabet[n&31]).join('')
+ return {code,pairing:{mode:'short',tag:randomKey(),code,...await exchangeKey()}}
+}
+export async function shortJoin(code,offer){
+ return {code:normaliseShort(code),pairing:{mode:'short',tag:offer.tag,expectedPeer:offer.publicKey,...await exchangeKey()}}
+}
+export async function pairingHandshake(pair,peerPublic){
+ if(!pair||pair.mode!=='short'||!peerPublic)return null
+ if((pair.expectedPeer&&pair.expectedPeer!==peerPublic)||(pair.confirmed&&pair.peerPublic!==peerPublic))throw Error('Partner encryption key changed. Leave and pair again.')
+ const privateKey=await crypto.subtle.importKey('jwk',pair.privateKey,{name:'ECDH',namedCurve:'P-256'},false,['deriveBits'])
+ const publicKey=await crypto.subtle.importKey('raw',unb64(peerPublic),{name:'ECDH',namedCurve:'P-256'},false,[])
+ const secret=hex(new Uint8Array(await crypto.subtle.deriveBits({name:'ECDH',public:publicKey},privateKey,256)))
+ const transcript=pair.tag+':'+[pair.publicKey,peerPublic].sort().join(':')
+ const key=await derive(secret,'short invitation encryption:'+transcript)
+ const safety=(await derive(secret,'short invitation verification:'+transcript)).slice(0,16).toUpperCase().match(/.{4}/g).join('-')
+ return {key,safety,peerPublic,confirmed:!!pair.confirmed}
+}
+export function downloadRecovery(code){
+ const blob=new Blob(['Tandem personal recovery code\n\n'+code+'\n\nKeep this file private. Anyone with this code can unlock your profile.\n'],{type:'text/plain;charset=utf-8'})
+ const url=URL.createObjectURL(blob),link=document.createElement('a')
+ link.href=url;link.download='tandem-recovery-code.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
 async function aes(key,usages){
  if(!isKey(key))throw Error('Encryption key unavailable.')
  return crypto.subtle.importKey('raw',unhex(key),'AES-GCM',false,usages)
@@ -52,7 +85,7 @@ export const lockVault=(wrap,uid,vault)=>seal(wrap,vault,vaultContext(uid))
 export const unlockVault=(wrap,uid,value)=>unseal(wrap,value,vaultContext(uid))
 export const encryptPrivate=(vault,uid,version,name,state)=>seal(vault.dataKey,{name,state},stateContext(uid,version))
 export const decryptPrivate=(vault,uid,version,value)=>unseal(vault.dataKey,value,stateContext(uid,version))
-export const activePair=(vault,tag)=>vault.pairing?.tag===tag?vault.pairing:null
+export const activePair=(vault,tag)=>vault.pairing?.tag===tag&&vault.pairing?.key&&(vault.pairing.mode!=='short'||vault.pairing.confirmed)?vault.pairing:null
 async function problemTag(pair,id){
  const key=await crypto.subtle.importKey('raw',unhex(pair.key),{name:'HMAC',hash:'SHA-256'},false,['sign'])
  return hex(new Uint8Array(await crypto.subtle.sign('HMAC',key,encoder.encode('Tandem problem:'+id))))
@@ -96,8 +129,12 @@ export async function decryptPartner(pair,peer){
 export async function decryptSnapshot(wrap,snapshot){
  const vault=await unlockVault(wrap,snapshot.profileId,snapshot.vault)
  const {name,state}=await decryptPrivate(vault,snapshot.profileId,snapshot.version,snapshot.state)
- const partner=await decryptPartner(activePair(vault,snapshot.pairTag),snapshot.partner)
- return {...snapshot,name,state,partner,vault}
+ let handshake=null,pairError=null,partner=null
+ try{
+ if(vault.pairing?.tag===snapshot.pairTag)handshake=await pairingHandshake(vault.pairing,snapshot.peerPublic)
+ partner=await decryptPartner(activePair(vault,snapshot.pairTag),snapshot.partner)
+ }catch(error){pairError=error.message}
+ return {...snapshot,name,state,partner,vault,handshake,pairError}
 }
 export function rememberWrap(uid,wrap){sessionStorage.setItem('tandem:wrap:'+uid,wrap)}
 export function rememberedWrap(uid){return sessionStorage.getItem('tandem:wrap:'+uid)}

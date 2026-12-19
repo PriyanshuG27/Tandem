@@ -3,7 +3,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {createHash,randomUUID} from 'node:crypto'
-import {recoveryMaterial,inviteMaterial,newVault,lockVault,unlockVault,encryptPrivate,decryptPrivate,encryptShared,decryptSnapshot,randomKey,seal,unseal} from './public/crypto.js'
+import {recoveryMaterial,inviteMaterial,shortInvitation,shortJoin,pairingHandshake,activePair,newVault,lockVault,unlockVault,encryptPrivate,decryptPrivate,encryptShared,decryptSnapshot,randomKey,seal,unseal} from './public/crypto.js'
 const db=new DatabaseSync(':memory:')
 const schema=readFileSync('api/study.js','utf8').split('pool.query(`')[1].split('`)')[0].replaceAll('ADD COLUMN IF NOT EXISTS','ADD COLUMN')
 db.exec(schema)
@@ -129,3 +129,70 @@ await assert.rejects(unseal(key,cipher1,'different-context'))
 const parts=cipher1.split('.');parts[2]=(parts[2][0]==='A'?'B':'A')+parts[2].slice(1)
 await assert.rejects(unseal(key,parts.join('.'),'test'))
 console.log('Encrypted database contents, isolated keys, reveal gating, room rotation, recovery, legacy migration, and tamper rejection passed.')
+
+db.exec('DELETE FROM tandem_auth_limits')
+async function setupShort(name,invitation,mode='createShort',status=200){
+ const recovery=await recoveryMaterial(),profileId=randomUUID(),room=randomUUID(),vault=newVault(invitation.pairing),pair=invitation.pairing
+ const payload={op:mode,profileId,room,proof:recovery.proof,code:invitation.code,tag:pair.tag,publicKey:pair.publicKey,expectedPeer:pair.expectedPeer,vault:await lockVault(recovery.wrap,profileId,vault),state:await encryptPrivate(vault,profileId,0,name,{})}
+ const result=await request('',payload,status)
+ return {cookie:result.cookie,profileId,recovery,vault,name,payload,result}
+}
+const short=await shortInvitation()
+assert.match(short.code,/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/)
+const host=await setupShort('Short host',short)
+const offer=(await request('',{op:'lookupInvite',code:short.code})).body
+assert.deepEqual(offer,{tag:short.pairing.tag,publicKey:short.pairing.publicKey})
+const hostBefore=await snapshot(host)
+assert.equal(hostBefore.partner,null)
+assert.equal(hostBefore.handshake,null)
+assert.equal(hostBefore.hasInvite,true)
+assert.equal(activePair(host.vault,short.pairing.tag),null)
+const guestInvite=await shortJoin(short.code,offer)
+const guest=await setupShort('Short guest',guestInvite,'joinShortSpace')
+await request('',{op:'lookupInvite',code:short.code},409)
+await setupShort('Reuse',guestInvite,'joinShortSpace',409)
+const hostPending=await snapshot(host),guestPending=await snapshot(guest)
+assert.equal(hostPending.hasInvite,false)
+assert.equal(hostPending.handshake.safety,guestPending.handshake.safety)
+assert.equal(hostPending.handshake.key,guestPending.handshake.key)
+assert.equal(hostPending.handshake.confirmed,false)
+assert.equal(guestPending.partner,null)
+assert.equal(db.prepare('SELECT shared FROM tandem_learners WHERE uid=?').get(host.profileId).shared,null)
+const replacement=await shortInvitation()
+const wrong=await pairingHandshake(short.pairing,replacement.pairing.publicKey)
+assert.notEqual(wrong.safety,hostPending.handshake.safety)
+assert.notEqual(wrong.key,hostPending.handshake.key)
+const pendingState={notes:{560:'short private note'},records:{560:[record]}}
+await request(host.cookie,{op:'save',version:0,pairTag:short.pairing.tag,state:await encryptPrivate(host.vault,host.profileId,1,host.name,pendingState),shared:null})
+const pending=(await snapshot(host))
+assert.equal(pending.state.notes[560],'short private note')
+assert.equal((await request(guest.cookie)).body.partner,null)
+async function confirmShort(account,state){
+ const view=await snapshot(account),handshake=view.handshake
+ const vault={...view.vault,pairing:{...view.vault.pairing,key:handshake.key,peerPublic:handshake.peerPublic,confirmed:true}}
+ const version=view.version+1
+ await request(account.cookie,{op:'confirmPair',version:view.version,pairTag:view.pairTag,peerPublic:handshake.peerPublic,vault:await lockVault(account.recovery.wrap,account.profileId,vault),state:await encryptPrivate(vault,account.profileId,version,account.name,state),shared:await encryptShared(vault.pairing,account.profileId,version,account.name,state,view.room)})
+ account.vault=vault
+}
+await confirmShort(host,pendingState)
+assert.equal((await snapshot(guest)).partner,null)
+await confirmShort(guest,{records:{560:[record]}})
+assert.equal((await snapshot(guest)).partner.records[560][0].approach,record.approach)
+assert.equal((await snapshot(guest)).partner.notes,undefined)
+const shortStored=db.prepare('SELECT * FROM tandem_learners WHERE uid=?').get(host.profileId)
+assert.ok(!JSON.stringify(shortStored).includes('short private note'))
+assert.ok(!JSON.stringify(shortStored).includes(hostPending.handshake.key))
+await assert.rejects(decryptPrivate({dataKey:hostPending.handshake.key},host.profileId,2,shortStored.state))
+await request(host.cookie,{op:'leave',version:2,pairTag:short.pairing.tag})
+const newerInvite=await shortInvitation(),ownerView=await snapshot(host),ownerVault={...ownerView.vault,pairing:newerInvite.pairing}
+await request(host.cookie,{op:'inviteShort',version:ownerView.version,pairTag:null,code:newerInvite.code,tag:newerInvite.pairing.tag,publicKey:newerInvite.pairing.publicKey,vault:await lockVault(host.recovery.wrap,host.profileId,ownerVault)})
+const secondOffer=(await request(guest.cookie,{op:'lookupInvite',code:newerInvite.code})).body
+const secondJoin=await shortJoin(newerInvite.code,secondOffer),guestView=await snapshot(guest),guestVault={...guestView.vault,pairing:secondJoin.pairing}
+await request(guest.cookie,{op:'joinShort',version:guestView.version,pairTag:null,code:newerInvite.code,tag:secondJoin.pairing.tag,publicKey:secondJoin.pairing.publicKey,expectedPeer:secondJoin.pairing.expectedPeer,vault:await lockVault(guest.recovery.wrap,guest.profileId,guestVault)})
+assert.equal((await snapshot(host)).handshake.safety,(await snapshot(guest)).handshake.safety)
+assert.equal((await snapshot(guest)).partner,null)
+const expiring=await shortInvitation(),expired=await setupShort('Expired host',expiring)
+db.prepare('UPDATE tandem_learners SET invite_expires=? WHERE uid=?').run(Date.now()-1,expired.profileId)
+await request('',{op:'lookupInvite',code:expiring.code},409)
+assert.equal((await snapshot(expired)).hasInvite,false)
+console.log('Six-character invitations, one-time lookup, expiration, key exchange, safety verification, and encrypted partner sharing passed.')

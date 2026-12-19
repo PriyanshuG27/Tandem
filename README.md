@@ -7,25 +7,26 @@ Tandem is a private study desk for two partners per space. Multiple independent 
 1. Import the GitHub repository into Vercel. Keep the build settings in vercel.json and the Node.js version from package.json.
 2. Create a dedicated PostgreSQL database in Neon. Copy the pooled TLS connection string into the Vercel Production environment variable DATABASE_URL. Use a database role that can create and update tables and indexes.
 3. Deploy or redeploy. The application creates and updates its tables automatically.
-4. Open the deployment. Select Create space and enter a display name. Save the T2 personal recovery code in a password manager before creating the profile. Share only the TI2 one-time invitation code with your partner.
-5. Your partner selects Join space, enters their name and the invitation, and saves their own recovery code. Choose Recover to unlock study data on a new device or browser tab.
+4. Open the deployment. Select Create space and enter a display name. Save the T2 personal recovery code in a password manager or download the private recovery text file before creating the profile. Share the six-character one-time invitation with your partner; it expires after 30 minutes.
+5. Your partner selects Join space, enters their name and invitation, and saves their own recovery code. Both partners compare the safety codes directly and enter the code shown on the other device to verify their encrypted connection. Choose Recover to unlock study data on a new device or browser tab.
 6. The Profile & data menu offers sign-out, recovery code replacement, and personal progress import/export. Replacing the recovery code re-encrypts the private data with a fresh key and revokes other active sessions. Downloaded backups are decrypted files; keep them private.
 
 ## Upgrading from an older account
 
 Existing profiles must open the application while authenticated and select Upgrade private storage. If signed out, select Recover and then Upgrade a previous code to sign in with the previous recovery code. Profiles that still use TANDEM_KEY_1 or TANDEM_KEY_2 can use the same upgrade option while those variables are configured.
 
-The browser encrypts the existing progress, notes, display name, code, and personal chat history and creates a new T2 recovery code. Save it before completing the upgrade. The previous credential is disabled. The upgrade disconnects existing partners so they can exchange a fresh TI2 encrypted invitation. Remove the old fixed-key environment variables after both legacy users migrate.
+The browser encrypts the existing progress, notes, display name, code, and personal chat history and creates a new T2 recovery code. Save it before completing the upgrade. The previous credential is disabled. The upgrade disconnects existing partners so they can exchange a fresh invitation. Remove the old fixed-key environment variables after both legacy users migrate. Existing TI2 invitations and paired spaces remain compatible.
 
 Legacy records remain readable in the database until their owner upgrades. Old database backups, snapshots, or previously exported copies may still contain historic plaintext. The app cannot erase those copies.
 
 ## End-to-end encryption
 
-- The browser generates random 256-bit recovery and invitation secrets. HKDF-SHA-256 derives independent authentication and encryption material. The server receives authentication proofs and stores only their hashes.
+- The browser generates a random 256-bit recovery secret. HKDF-SHA-256 derives independent authentication and encryption material. The server receives the authentication proof and stores its hash. Six-character invitations are rate-limited, single-use rendezvous codes with a 30-minute expiry.
 - Browser Web Crypto uses AES-256-GCM with a fresh 96-bit IV for each encryption and authenticates the profile, data type, and revision. Personal content is encrypted with a random personal key; that key and the room key are stored in an encrypted vault wrapped with the recovery-derived key.
-- Partner summaries and per-problem solutions use a separate room key derived from the invitation. Private notes and personal backups are excluded from sharing. Chat is scoped to the current room. The server checks matching opaque problem tags before returning encrypted solutions, preserving the attempt-before-reveal rule. Leaving clears shared content; new invitations derive a new room key.
+- For a short invitation, both browsers generate independent P-256 ECDH key pairs and derive a separate room key. The database stores the public keys; the private keys stay in each encrypted vault. Each device requires direct comparison of a 64-bit safety code before publishing shared content. A short invitation alone cannot decrypt any study data. Previously issued TI2 invitations retain their original independent high-entropy key derivation.
+- Private notes and personal backups are excluded from partner sharing. Chat is scoped to the current room. The server checks matching opaque problem tags before returning encrypted solutions, preserving the attempt-before-reveal rule. Leaving clears shared content; new invitations establish a new room key.
 - The server keeps profile and room identifiers, timestamps, authentication/session hashes, ciphertext lengths, and opaque problem tags to authorize and synchronize records. It cannot decrypt the encrypted names, progress, notes, code, or chat from PostgreSQL contents alone. TLS and secure session cookies remain required.
-- Keep both secret codes private. Losing a recovery code and all unlocked devices means losing access to the encrypted data. A trusted browser and the legitimate application code are needed. An attacker controlling a device, its browser, or the application code delivered to it can compromise encryption. Previously copied data or keys cannot be revoked retroactively.
+- Keep recovery codes and downloaded recovery files private. Losing a recovery code and all unlocked devices means losing access to the encrypted data. Compare safety codes through a trusted separate channel to detect substituted public keys. A trusted browser and the legitimate application code are needed. An attacker controlling a device, its browser, or the application code delivered to it can compromise encryption. Previously copied data or keys cannot be revoked retroactively.
 
 The static sign-in page and lessons are public. New accounts require only DATABASE_URL.
 

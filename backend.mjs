@@ -1,10 +1,10 @@
 import {randomBytes,timingSafeEqual} from 'node:crypto'
-import {api,hash,validProof,validUid,validAccount,validShared} from './api.mjs'
+import {api,hash,validProof,validUid,validAccount,validShared,validShort,shortHash,validPublic,inviteLifetime} from './api.mjs'
 
 const credential=()=>randomBytes(32).toString('hex')
 const lifetime=30*24*60*60*1000
 const same=(a,b)=>timingSafeEqual(Buffer.from(hash(a),'hex'),Buffer.from(hash(b),'hex'))
-const authOps=['create','joinSpace','recover','recoverLegacy']
+const authOps=['create','joinSpace','createShort','joinShortSpace','lookupInvite','recover','recoverLegacy']
 const sessionTicket=req=>req.headers.cookie?.match(/(?:^|;\s*)__Host-tandem=([^;]+)/)?.[1]||''
 export const anonymousGet=req=>req.method==='GET'&&!validProof(sessionTicket(req))
 export function adapter(pool){
@@ -51,6 +51,12 @@ export async function serve(req,res,connect,env=process.env){
  await sql('DELETE FROM tandem_auth_limits WHERE expires<=?',now).run()
  const bucket=await sql('INSERT INTO tandem_auth_limits(client,attempts,expires) VALUES(?,1,?) ON CONFLICT(client) DO UPDATE SET attempts=CASE WHEN tandem_auth_limits.expires<=? THEN 1 ELSE tandem_auth_limits.attempts+1 END, expires=CASE WHEN tandem_auth_limits.expires<=? THEN excluded.expires ELSE tandem_auth_limits.expires END RETURNING attempts',hash(ip),now+900000,now,now).first()
  if(bucket.attempts>30)return fail(429,'Too many attempts. Try again in 15 minutes.')
+ if(body.op==='lookupInvite'){
+ if(!validShort(body.code))return fail(400,'Enter the six-character invitation code.')
+ const offer=await sql('SELECT pair_tag,pair_public FROM learners WHERE invite=? AND seat=1 AND vault IS NOT NULL AND invite_expires>?',shortHash(body.code),now).first()
+ if(!offer)return fail(409,'Invitation expired, already used, or invalid.')
+ return res.json({tag:offer.pair_tag,publicKey:offer.pair_public})
+ }
  if(body.op==='recover'||body.op==='recoverLegacy'){
  let row
  if(body.op==='recover'&&validProof(body.proof))row=await sql('SELECT uid FROM learners WHERE recovery_hash=? AND vault IS NOT NULL',hash(body.proof)).first()
@@ -67,6 +73,22 @@ export async function serve(req,res,connect,env=process.env){
  await issue(row.uid);return res.json({ok:true,profileId:row.uid})
  }
  if(session)return fail(409,'Sign out before opening another profile.')
+ if(body.op==='createShort'||body.op==='joinShortSpace'){
+ if(!validUid(body.profileId)||!validAccount(body)||!validShort(body.code)||!validProof(body.tag)||!validPublic(body.publicKey))return fail(400,'Invalid encrypted account.')
+ const uid=body.profileId,token=shortHash(body.code)
+ if(body.op==='createShort'){
+ if(!validUid(body.room))return fail(400,'Invalid space.')
+ await sql('UPDATE learners SET invite=NULL,invite_expires=NULL WHERE invite_expires<=?',now).run()
+ const created=await sql('INSERT INTO learners(uid,name,room,seat,invite,state,seen,recovery_hash,vault,pair_tag,pair_public,invite_expires) VALUES(?,?,?,1,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING uid',uid,'Encrypted learner',body.room,token,body.state,now,hash(body.proof),body.vault,body.tag,body.publicKey,now+inviteLifetime).first()
+ if(!created)return fail(409,'That invitation or profile already exists. Return to setup and try again.')
+ }else{
+ if(!validPublic(body.expectedPeer))return fail(400,'Invalid partner key.')
+ const joined=await sql('INSERT INTO learners(uid,name,room,seat,state,seen,recovery_hash,vault,pair_tag,pair_public) SELECT ?,?,room,2,?,?,?,?,?,? FROM learners WHERE invite=? AND seat=1 AND vault IS NOT NULL AND invite_expires>? AND pair_tag=? AND pair_public=? AND NOT EXISTS(SELECT 1 FROM learners AS member WHERE member.room=learners.room AND member.seat=2) ON CONFLICT DO NOTHING RETURNING room',uid,'Encrypted learner',body.state,now,hash(body.proof),body.vault,body.tag,body.publicKey,token,now,body.tag,body.expectedPeer).first()
+ if(!joined)return fail(409,'Invitation expired, already used, or invalid.')
+ await sql('UPDATE learners SET invite=NULL,invite_expires=NULL WHERE room=? AND seat=1',joined.room).run()
+ }
+ await issue(uid);return res.json({ok:true,profileId:uid})
+ }
  if(!validUid(body.profileId)||!validAccount(body)||!validProof(body.inviteProof)||!validShared(body.shared))return fail(400,'Invalid encrypted account.')
  const uid=body.profileId,tag=hash(body.inviteProof),shared=JSON.stringify(body.shared)
  if(body.op==='create'){
@@ -74,7 +96,7 @@ export async function serve(req,res,connect,env=process.env){
  const created=await sql('INSERT INTO learners(uid,name,room,seat,invite,state,seen,recovery_hash,vault,pair_tag,shared) VALUES(?,?,?,1,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING uid',uid,'Encrypted learner',body.room,tag,body.state,now,hash(body.proof),body.vault,tag,shared).first()
  if(!created)return fail(409,'This profile already exists. Recover using your code.')
  }else{
- const joined=await sql('INSERT INTO learners(uid,name,room,seat,state,seen,recovery_hash,vault,pair_tag,shared) SELECT ?,?,room,2,?,?,?,?,?,? FROM learners WHERE invite=? AND seat=1 AND vault IS NOT NULL AND NOT EXISTS(SELECT 1 FROM learners AS member WHERE member.room=learners.room AND member.seat=2) ON CONFLICT DO NOTHING RETURNING room',uid,'Encrypted learner',body.state,now,hash(body.proof),body.vault,tag,shared,tag).first()
+ const joined=await sql('INSERT INTO learners(uid,name,room,seat,state,seen,recovery_hash,vault,pair_tag,shared) SELECT ?,?,room,2,?,?,?,?,?,? FROM learners WHERE invite=? AND seat=1 AND vault IS NOT NULL AND pair_public IS NULL AND NOT EXISTS(SELECT 1 FROM learners AS member WHERE member.room=learners.room AND member.seat=2) ON CONFLICT DO NOTHING RETURNING room',uid,'Encrypted learner',body.state,now,hash(body.proof),body.vault,tag,shared,tag).first()
  if(!joined)return fail(409,'Invitation invalid, already used, or space full.')
  await sql('UPDATE learners SET invite=NULL WHERE room=? AND seat=1',joined.room).run()
  }
