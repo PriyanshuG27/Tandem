@@ -1,3 +1,4 @@
+import {extraExamples,extraTrace} from './extra-traces.js'
 const examples={
 560:['1, 2, -1, 3, 1',3,'Pehle total S nikalo. Agar S − k pehle do baar aaya tha toh do alag starting points milte hain. Pehle count karo, phir S ko store karo.','Why is a shrinking window unsafe with negative numbers? Try [4, −1] and k = 3.'],
 525:['0, 1, 1, 0, 1, 0',0,'Zero ko −1 samjho. Same balance dobara aaya toh beech mein zeros aur ones equal hain. Longest chahiye, isliye pehla index kabhi overwrite mat karo.','How would you count all balanced ranges instead of finding only the longest?'],
@@ -8,6 +9,7 @@ const examples={
 290:['abba, dog cat cat dog',0,'Pattern aur words ko saath padho. Same letter ke liye same word aur alag letters ke liye alag words chahiye. Extra word bhi check karo.','What happens when the sentence contains one extra word?']}
 export {examples}
 export function trace(id,raw,k){
+if(extraExamples[id])return extraTrace(id,raw,k)
 if(labs[id])return labTrace(id,raw,k)
 let a=raw.split(',').map(x=>x.trim()),steps=[],title='Array',s=0,ans=0,seen=new Map([[0,1]]),start=new Map([[0,-1]])
 if(!raw||a.length>10||a.some(x=>!x))throw Error('Use 1 to 10 nonempty values.')
@@ -68,6 +70,7 @@ const labs={
  206:['1,2,3,4',0,'List'],215:['3,2,1,5,6,4',2,'Rank']
 }
 for(let [i,[raw,k]] of Object.entries(labs))examples[i]=[raw,k,null,null,labs[i][2]]
+Object.assign(examples,extraExamples)
 function labTrace(id,raw,k){
  let title=labs[id][2],steps=[],a=raw.split(',').map(x=>x.trim()),n=a.length
  const valid=(b,m)=>{if(!b)throw Error(m)}

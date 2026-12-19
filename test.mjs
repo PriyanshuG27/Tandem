@@ -1,16 +1,50 @@
 import assert from 'node:assert/strict'
 import {examples,trace} from './public/trace.js'
+import {extraExamples} from './public/extra-traces.js'
+import {curriculum} from './curriculum.mjs'
+import {lessonGuide} from './public/lesson-coach.js'
+import {followupAnswers} from './public/followups.js'
+import {teachingProfiles} from './public/lesson-profiles.js'
+import {hintsView,explanationView,solutionView,recallView} from './public/coach-ui.js'
 for(let i of Object.keys(examples))assert.ok(trace(+i,...examples[i]).steps.length)
 for(let [id,arr,k,res] of [[560,'1,-1,1',1,3],[560,'0,0,0',0,6],[525,'0,1,0,1',0,4],[974,'4,5,0,-2,-3,1',5,7],[128,'100,4,200,1,3,2',0,4],[49,'eat,tea,bat',0,2],[205,'ab,aa',0,false],[290,'abba,dog cat cat dog',0,true]])assert.ok(trace(id,arr,k).steps.at(-1).stats.endsWith('= '+res))
 console.log('Interactive walkthroughs passed.')
 
 const results={1:'[0, 1]',3:'2',11:'49',20:'true',34:'[1, 3]',35:'1',42:'7',49:'3',53:'6',55:'true',121:'5',128:'4',136:'4',167:'[2, 3]',198:'12',205:'true',206:'4',209:'2',215:'5',238:'[24, 12, 8, 6]',239:'[3, 3, 5, 5, 6, 7]',290:'true',300:'4',322:'3',410:'18',518:'5',525:'6',560:'3',704:'4',713:'8',739:'[1, 1, 4, 2, 1, 1, 0, 0]',875:'4',904:'3',974:'7',1004:'4',1011:'9'}
 for(let [key,[input,parameter]] of Object.entries(examples)){
+ if(extraExamples[key])continue
  const v=trace(+key,input,parameter).steps.at(-1)
  if(key==='75')assert.deepEqual(v.a,[0,0,1,1,2,2])
  else if(key==='283')assert.deepEqual(v.a,[1,3,12,0,0])
  else assert.ok(v.stats.endsWith(results[key]),key+' '+v.stats)
 }
-assert.equal(Object.keys(examples).length,38)
+const newResults={15:[[-1,-1,2],[-1,0,1]],26:3,27:2,33:4,41:2,62:10,63:2,64:7,70:8,72:3,80:7,91:3,120:11,153:1,169:2,189:[5,6,7,1,2,3,4],200:2,213:3,217:true,219:true,221:4,242:true,279:3,349:[2],350:[9,4],377:7,416:true,494:5,509:13,516:4,540:2,695:3,724:3,733:[[2,2,2],[2,2,0],[2,0,1]],746:15,994:4,1137:13,1143:3,1277:9}
+for(const [id,[raw,k]] of Object.entries(extraExamples)){
+ const t=trace(+id,raw,k);assert.deepEqual(t.result,newResults[id],'LC '+id)
+ assert.ok(t.steps.every(step=>step.text&&step.label&&step.a.length&&step.stats))
+}
+for(const [id,raw,k,expected] of [[15,'[0,0,0,0]',0,[[0,0,0]]],[26,'[]',0,0],[27,'[2,2]',2,0],[33,'[1,3]',1,0],[33,'[4,5,1,2]',0,-1],[41,'[1,2,0]',0,3],[62,'[1,1]',0,1],[63,'[[1]]',0,0],[70,'1',0,1],[72,'[\"\",\"ab\"]',0,2],[91,'\"06\"',0,0],[91,'\"101\"',0,1],[153,'[1]',0,1],[189,'[1,2,3]',0,[1,2,3]],[200,'[[0]]',0,0],[213,'[1,2,3,1]',0,4],[219,'[1,1]',0,false],[221,'[[0]]',0,0],[377,'[2]',3,0],[416,'[1,2,5]',0,false],[494,'[0,0,1]',1,4],[516,'\"cbbd\"',0,2],[540,'[1,1,2]',0,2],[695,'[[1,1]]',0,2],[724,'[2,1,-1]',0,0],[733,'[[1,1]]',1,[[1,1]]],[994,'[[2,0,1]]',0,-1],[994,'[[0,2]]',0,0],[1143,'[\"abc\",\"def\"]',0,0],[1277,'[[1,1],[1,1]]',0,5]])assert.deepEqual(trace(id,raw,k).result,expected,'LC '+id)
+assert.throws(()=>trace(63,'[[1,0],[1]]',0));assert.throws(()=>trace(33,'[2,1,3,0]',0));assert.throws(()=>trace(377,'[0,2]',4));assert.throws(()=>trace(15,'bad JSON',0))
+assert.equal(Object.keys(examples).length,77)
+console.log('77 editable examples passed, including alternate inputs and validation.')
 
-console.log('38 editable examples passed.')
+const catalog=curriculum(true),ids=Object.keys(catalog).map(Number).sort((a,b)=>a-b)
+assert.equal(ids.length,515)
+assert.deepEqual(Object.keys(followupAnswers).map(Number).sort((a,b)=>a-b),ids)
+assert.deepEqual(teachingProfiles.flatMap(p=>p.ids).sort((a,b)=>a-b),ids)
+const safe=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('\"','&quot;')
+for(const id of ids){
+ const q=catalog[id],g=lessonGuide(id,q),lines=q[4].split(/\r?\n/)
+ assert.equal(g.hints.length,4,'LC '+id);assert.ok(g.hints.every(h=>h.text.length>=15))
+ assert.ok(g.answer.length>=25);assert.ok(g.why.length>=20);assert.ok(g.pseudo.length>=1)
+ assert.equal(g.choices.length,3);assert.equal(new Set(g.choices.map(x=>x.label)).size,3)
+ assert.equal(g.choices.filter(x=>x.key==='correct')[0].label,q[9])
+ assert.ok(g.annotations.length>=1);for(const a of g.annotations)assert.equal(a.code,lines[a.line-1].trim())
+ assert.equal(g.profile.columns.length,3);assert.equal(g.profile.questions.length,3)
+ const props={question:q,guide:g,esc:safe,btn:(a,t)=>`<button data-a=\"${a}\">${t}</button>`,ic:()=>'',hilite:safe,related:''}
+ const first=hintsView({...props,depth:0});assert.ok(first.includes('coachHint:1'));assert.ok(!first.includes(safe(g.hints[2].text)))
+ assert.ok(hintsView({...props,depth:4}).includes(safe(g.hints[3].text)))
+ assert.ok(explanationView(props).includes('Why it works'));assert.ok(solutionView(props).includes('data-code-line='))
+ assert.ok(!recallView(props).includes(safe(g.answer)));assert.ok(recallView({...props,followupOpen:true}).includes(safe(g.answer)))
+}
+console.log('All 515 lesson coaches, follow-up answers, progressive hints, explanations, code annotations and recall views passed.')

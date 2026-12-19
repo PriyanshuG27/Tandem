@@ -120,7 +120,7 @@ export function cleanPractice(value,rows){
  if(!value||!['mixed','cold'].includes(value.mode)||!Array.isArray(value.ids)||!value.ids.length||value.ids.length>3||(value.mode==='cold'&&value.ids.length!==1)||new Set(value.ids).size!==value.ids.length||value.ids.some(id=>!Number.isInteger(id)||!rows[id])||!Number.isInteger(value.index)||value.index<0||value.index>=value.ids.length)return null
  const clock={ms:Math.max(0,Math.min(86400000,Number(value.clock?.ms)||0))}
  if(Number.isFinite(value.clock?.start)&&value.clock.start<=Date.now()&&Date.now()-value.clock.start<86400000)clock.start=value.clock.start
- return {mode:value.mode,ids:[...value.ids],index:value.index,active:!!value.active,revealed:!!value.revealed,clock}
+ return {mode:value.mode,ids:[...value.ids],index:value.index,active:!!value.active,revealed:!!value.revealed,hintDepth:value.revealed?Math.max(1,Math.min(4,Number.isInteger(value.hintDepth)?value.hintDepth:1)):0,clock}
 }
 export function quickOutcome(result,confidence,revealed=false){
  if(!['Solo','Helped','Stuck','Old'].includes(result))throw Error('Choose an attempt result.')

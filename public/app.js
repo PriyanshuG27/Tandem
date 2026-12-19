@@ -1,5 +1,8 @@
+import {extraExamples,extraParameter,extraInputLabel} from './extra-traces.js'
 import icons from './icons.js'
 import {trace,examples} from './trace.js'
+import {lessonGuide} from './lesson-coach.js'
+import {hintsView,explanationView,solutionView,recallView} from './coach-ui.js'
 import {activePair,decryptSnapshot,encryptPrivate,decryptPrivate,encryptShared,inviteMaterial,shortInvitation,shortJoin,normaliseShort,downloadRecovery,lockVault,recoveryMaterial,randomKey,rememberedWrap,rememberWrap,forgetWrap,seal,unseal} from './crypto.js'
 import {initialSnapshot,initialAssets,initialOffline,offlineAuthProof,waitBeforeLogout} from './gate.js'
 import {createSaveQueue} from './sync.js'
@@ -67,7 +70,7 @@ function loadClock(problem){
  if(S.clocks?.[problem])return {...S.clocks[problem]}
  const key=storageKey('clock'+problem),value=sessionStorage.getItem(key)
  if(value)try{legacyClockKeys.set(problem,key);return JSON.parse(value)}catch{}
- return {}
+ return {hintDepth:0}
 }
 let clock=loadClock(id)
 const clockSeconds=value=>Math.max(0,Math.floor(((value.ms||0)+(value.start?Date.now()-value.start:0))/1000))
@@ -154,7 +157,58 @@ function status(a){return !a?'<span class="muted">Pending</span>':'<span class="
 function pair(){
 return '<div class="pair"><div>'+avatar(me())+'<b>'+esc(me())+'</b></div>'+status(latest(id))+'</div>'+(peer?'<div class="pair"><div>'+avatar(peer.name,'second')+'<b>'+esc(peer.name)+'</b></div>'+status(latest(id,peer.records))+'</div>':btn('invite','Add your study partner','UserRoundPlus','addpeer'))
 }
-const param=()=>[560,974].includes(id)||!!examples[id]?.[4]&&!!examples[id][1]
+const guides=new Map(),coachSessions=new Map(),manualDrafts=new Map()
+const guideFor=problem=>{if(!guides.has(problem))guides.set(problem,lessonGuide(problem,L[problem]));return guides.get(problem)}
+function coachSession(problem=id){
+ if(!coachSessions.has(problem))coachSessions.set(problem,{})
+ return coachSessions.get(problem)
+}
+const hintDepth=()=>Number.isInteger(clock.hintDepth)?Math.min(4,Math.max(0,clock.hintDepth)):hint>=3?4:hint===2?3:hint===1?1:0
+function noteHelp(level){clock.hintDepth??=hintDepth();hint=Math.max(hint,level);clock.hint=hint;storeClock();rememberPosition()}
+function revealCoachHint(depth){
+ const allowed=Math.min(4,hintDepth()+1)
+ if(!Number.isInteger(depth)||depth<1||depth>allowed)return
+ clock.hintDepth=Math.max(hintDepth(),depth);noteHelp(depth<=2?1:depth===3?2:3);return desk()
+}
+function practiceGuide(p,problem){
+ if(!p.revealed)return ''
+ const guide=guideFor(problem),depth=Math.min(4,p.hintDepth||1),q=L[problem]
+ return '<div class="reading practice-guide"><div class="between"><h3>Guided help</h3><small>'+depth+' / 4</small></div>'+guide.hints.slice(0,depth).map(item=>'<div class="coach-callout"><strong>'+esc(item.title)+'</strong><p>'+esc(item.text)+'</p></div>').join('')+(depth<4?btn('practiceHint','Reveal next hint','Lightbulb','btn'):'<details><summary>Reference solution</summary><pre><code>'+hilite(q[4])+'</code></pre><p>'+esc(q[5])+'</p></details>')+'</div>'
+}
+function coachRelated(q){
+ const near=D.bank.filter(row=>row[2]!==id&&L[row[2]]&&L[row[2]][9].toLowerCase()===q[9].toLowerCase()).map(row=>row[2])
+ const same=D.bank.filter(row=>row[4]===rows[id][4]&&row[2]!==id).map(row=>row[2])
+ const next=[...new Set([...near,...same])].slice(0,3)
+ return next.length?'<h4>Apply it to related questions</h4><div class="coach-related">'+next.map(i=>btn('q:'+i,esc(rows[i][3]),'BookOpen','queue')).join('')+'</div>':''
+}
+function dryRunActions(){return '<div class="coach-actions trace-actions">'+btn('predict','Predict next step','Lightbulb','primary')+btn('manualTrace','My own dry run','NotebookPen','btn')+'</div>'}
+function openPrediction(reveal=false){
+ stop();const modelSteps=model().steps,session=coachSession(),currentStep=reveal?session.predictionStep:(step>=modelSteps.length-1?-1:step),target=currentStep+1
+ if(target>=modelSteps.length)return
+ if(!reveal){session.predictionStep=currentStep;session.predictionText=''}else session.predictionText=$('#prediction-answer')?.value||session.predictionText||''
+ const previous=currentStep>=0?modelSteps[currentStep]:null,next=modelSteps[target]
+ return popup('Predict the next step','<p>'+(previous?'Given the current state, what should the algorithm do next?':'Before starting, what initial state should the algorithm establish?')+'</p>'+(previous?'<div class="coach-callout"><strong>'+esc(previous.label)+'</strong><p>'+esc(previous.text)+'</p>'+(previous.stats?'<p>'+esc(previous.stats)+'</p>':'')+'</div>':'<div class="coach-callout"><strong>Problem</strong><p>'+esc(L[id][0])+'</p></div>')+field('Your prediction','<textarea id="prediction-answer" rows="4" maxlength="3000" placeholder="Write what changes and why">'+esc(session.predictionText)+'</textarea>')+(reveal?'<div class="coach-callout prediction-answer"><strong>Compare with the reference step</strong><p>'+esc(next.text)+'</p>'+(next.stats?'<p>'+esc(next.stats)+'</p>':'')+'<small>Check what you predicted and explain any difference.</small></div>'+btn('predictionNext','Continue to this step','Check','primary'):btn('predictionReveal','Reveal reference step','Eye','primary')))
+}
+function readManualDraft(){
+ const editor=$('.manual-worksheet');if(!editor)return
+ const draft=manualDrafts.get(id);draft.input=$('#manual-input').value;draft.result=$('#manual-result').value
+ draft.rows=[...editor.querySelectorAll('.manual-row')].map(row=>[...row.querySelectorAll('input')].map(input=>input.value))
+ return draft
+}
+function openManualTrace(){
+ stop();const q=L[id],guide=guideFor(id)
+ if(!manualDrafts.has(id))manualDrafts.set(id,{input:q[8][0],result:'',rows:Array.from({length:3},()=>['','',''])})
+ const draft=manualDrafts.get(id),columns=guide.profile.columns
+ return popup('My own dry run','<div class="manual-worksheet"><p>Choose your own input and work through the algorithm one state at a time.</p><div class="coach-callout"><strong>What to record</strong><p>'+esc(guide.profile.state)+'</p><small>'+ (examples[id]?'You can also run supported custom inputs in the visualiser.':'This is a guided worksheet for custom inputs. The reference example below is a worked answer, and custom states are your own reasoning.')+'</small></div>'+field('Input','<textarea id="manual-input" rows="2" maxlength="2000">'+esc(draft.input)+'</textarea>')+'<div class="manual-scroll"><div class="manual-head">'+columns.map(column=>'<span>'+esc(column)+'</span>').join('')+'</div>'+draft.rows.map((row,i)=>'<div class="manual-row">'+row.map((value,j)=>'<input aria-label="Step '+(i+1)+' '+esc(columns[j])+'" maxlength="500" value="'+esc(value)+'" placeholder="Step '+(i+1)+'">').join('')+'</div>').join('')+'</div><div class="coach-actions">'+btn('manualAdd','Add step','Plus','btn')+btn('manualReset','Clear worksheet','RotateCcw','btn')+'</div>'+field('Your predicted output','<textarea id="manual-result" rows="2" maxlength="2000">'+esc(draft.result)+'</textarea>')+'<details class="manual-reference"><summary>Compare with the published example</summary><ol>'+q[8].map(value=>'<li>'+esc(value)+'</li>').join('')+'</ol></details><p class="muted">Saved worksheets go in your encrypted private notebook.</p>'+btn('manualSave','Save to private notes','Check','primary')+'</div>')
+}
+function saveManualTrace(){
+ const draft=readManualDraft();if(!draft)return
+ const guide=guideFor(id),lines=['Dry run · '+new Date().toLocaleDateString(),'Input: '+draft.input,guide.profile.columns.join(' | '),...draft.rows.filter(row=>row.some(value=>value.trim())).map(row=>row.join(' | ')),'Predicted output: '+draft.result]
+ const current=drafts[id]??S.notes[id]??'',updated=(current?current+'\n\n':'')+lines.join('\n')
+ if(updated.length>60000)throw Error('Your notebook is too long. Shorten this worksheet or existing notes before saving.')
+ S.notes[id]=updated;delete drafts[id];queueSave('Dry run saved to private notes');modal.close();return desk()
+}
+const param=()=>extraExamples[id]?extraParameter(id):[560,974].includes(id)||!!examples[id]?.[4]&&!!examples[id][1]
 let modelCache
 function model(){
  const input=custom[id]||examples[id]||L[id]
@@ -170,20 +224,14 @@ function model(){
  modelCache={id,input,value};return value
 }
 function walkthrough(){
- const {steps,title}=model(),s=steps[step],atEnd=step===steps.length-1
+ const {steps,title}=model(),s=steps[step]||steps[0],atEnd=step===steps.length-1
  const set=steps[0].text
  const values=set.match(/\[\s*-?\d+(?:\s*,\s*-?\d+){1,10}\s*\]/)?.[0]
  const row=values?values.slice(1,-1).split(',').map(v=>'<span>'+esc(v.trim())+'</span>').join(''):''
- return '<div class="stage walkthrough"><div class="between"><small>WORKED EXAMPLE</small><span>'+esc(title)+'</span></div><div class="walkbody"><div class="statebox">'+(step>0?'<div class="exampleinput">'+esc(set)+'</div>':'')+(row&&step===0?'<div class="examplevalues">'+row+'</div>':'')+'<div class="casecopy"><small>'+esc(s.label.toUpperCase())+'</small><p>'+esc(s.text)+'</p></div></div></div>'+controls(steps)+'</div><div class="explain"><h2>'+(atEnd?'Try a follow-up':'Before moving on')+'</h2><p>'+esc(atEnd?L[id][7]:(step===0?L[id][2]:'Can you predict the next state? Compare it with the next step.'))+'</p>'+btn('reset','Replay from start','RotateCcw','under')+btn('tab:Lesson','Read explanation','BookOpen','under')+'</div>'
+ return '<div class="stage walkthrough"><div class="between"><small>WORKED EXAMPLE</small><span>'+esc(title)+'</span></div><div class="walkbody"><div class="statebox">'+(step>0?'<div class="exampleinput">'+esc(set)+'</div>':'')+(row&&step===0?'<div class="examplevalues">'+row+'</div>':'')+'<div class="casecopy"><small>'+esc(s.label.toUpperCase())+'</small><p>'+esc(s.text)+'</p></div></div></div>'+controls(steps)+'</div><div class="explain"><h2>'+(atEnd?'Try a follow-up':'Before moving on')+'</h2><p>'+esc(atEnd?L[id][7]:(step===0?L[id][2]:'Can you predict the next state? Compare it with the next step.'))+'</p>'+dryRunActions()+btn('reset','Replay from start','RotateCcw','under')+btn('tab:Lesson','Read explanation','BookOpen','under')+'</div>'
 }
 function controls(steps){
  return '<div class="controls">'+ib('prev','SkipBack','Previous step')+ib('play',playing?'Pause':'Play',playing?'Pause':'Play')+ib('next','SkipForward','Next step')+'<input aria-label="Trace step" type="range" min="0" max="'+(steps.length-1)+'" value="'+step+'" id="step" style="--pct:'+100*step/Math.max(1,steps.length-1)+'%"><span>Step '+(step+1)+' / '+steps.length+'</span>'+btn('speed',speed+'×','','speed')+'</div>'
-}
-function lessonExtras(q){
- let near=D.bank.filter(([d,t,i])=>i!==id&&L[i]&&L[i][9].toLowerCase()===q[9].toLowerCase()).map(v=>v[2])
- const same=D.bank.filter(x=>x[4]===rows[id][4]&&x[2]!==id).map(x=>x[2])
- let next=[...new Set([...near,...same])].slice(0,3)
- return '<h3>Worked example</h3><ol class="walklist">'+q[8].map(str=>'<li>'+esc(str)+'</li>').join('')+'</ol><h3>Interview follow-up</h3><p>'+esc(q[7])+'</p>'+btn('tab:Visualise','Step through','Play')+btn('tab:C++','See C++','Code')+(next.length?'<h3>More practice</h3>'+next.map(i=>btn('q:'+i,'#'+i+' '+esc(rows[i][3]),'BookOpen','queue')).join(''):'')
 }
 function hilite(code){
  return code.split(/(\/\/[^\n]*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b(?:while|return|int|bool|char|auto|double|class|struct|public|private|long|void|unsigned|false|true|break|continue|for|if|else|const|static|using|typename|nullptr|new|delete|vector|string|unordered_map|unordered_set|map|pair|set|list|queue|stack|priority_queue|size_t|\d+)\b)/g).map((s,i)=>i%2?'<span class="tok'+(s.startsWith('//')?'comment':/^['"\d]/.test(s)?'val':'kw')+'">'+esc(s)+'</span>':esc(s)).join('')
@@ -191,27 +239,30 @@ function hilite(code){
 function stage(){
 if(!examples[id])return walkthrough()
 let {a,steps,title,k}=model(),v=steps[step]||steps[0];a=v.a||a
-return '<div class="stage"><div class="between"><small>'+title.toUpperCase()+'</small><span>'+(param()?'k = '+k:'LC '+id)+'</span></div><div class="arraywrap"><div class="tiles" style="--count:'+a.length+';--length:'+Math.max(2,...a.map(x=>String(x).length))+'">'+a.map((x,i)=>'<div class="tile '+(i>=v.l&&i<=v.r?'lit':'')+'">'+esc(x)+'<small>'+i+'</small></div>').join('')+'<div class="bracket" style="opacity:'+(v.l===-1?0:1)+';left:'+100*v.l/a.length+'%;width:'+100*(v.r-v.l+1)/a.length+'%"></div></div><div class="equation">'+esc(v.stats)+'</div></div><div class="controls">'+ib('prev','SkipBack','Previous step')+ib('play',playing?'Pause':'Play',playing?'Pause':'Play')+ib('next','SkipForward','Next step')+'<input aria-label="Trace step" type="range" min="0" max="'+(steps.length-1)+'" value="'+step+'" id="step" style="--pct:'+100*step/Math.max(1,steps.length-1)+'%"><span>Step '+(step+1)+' / '+steps.length+'</span>'+btn('speed',speed+'×','','speed')+'</div></div><div class="explain"><h2>What changed?</h2><p>'+esc(v.text)+'</p>'+btn('input','Try another input','','under')+btn('reset','Reset','','under')+'</div>'
+return '<div class="stage"><div class="between"><small>'+title.toUpperCase()+'</small><span>'+(param()?esc(extraExamples[id]?extraExamples[id][4]:'k')+' = '+k:'LC '+id)+'</span></div><div class="arraywrap"><div class="tiles" style="--count:'+a.length+';--length:'+Math.max(2,...a.map(x=>String(x).length))+'">'+a.map((x,i)=>'<div class="tile '+(i>=v.l&&i<=v.r?'lit':'')+'">'+esc(x)+'<small>'+i+'</small></div>').join('')+'<div class="bracket" style="opacity:'+(v.l===-1?0:1)+';left:'+100*v.l/a.length+'%;width:'+100*(v.r-v.l+1)/a.length+'%"></div></div><div class="equation">'+esc(v.stats)+'</div></div><div class="controls">'+ib('prev','SkipBack','Previous step')+ib('play',playing?'Pause':'Play',playing?'Pause':'Play')+ib('next','SkipForward','Next step')+'<input aria-label="Trace step" type="range" min="0" max="'+(steps.length-1)+'" value="'+step+'" id="step" style="--pct:'+100*step/Math.max(1,steps.length-1)+'%"><span>Step '+(step+1)+' / '+steps.length+'</span>'+btn('speed',speed+'×','','speed')+'</div></div><div class="explain"><h2>What changed?</h2><p>'+esc(v.text)+'</p>'+dryRunActions()+btn('input','Try another input','','under')+btn('reset','Reset','','under')+'</div>'
 }
 function timeline(){return '<h3>Step notes</h3><div class="steps">'+model().steps.map((s,i)=>'<button data-a="step:'+i+'" class="'+(step===i?'chosen':'')+'"><span>'+String(i+1).padStart(2,'0')+'</span>'+esc(s.label)+'</button>').join('')+'</div>'}
 function lesson(){
-let q=L[id]
-if(tab==='Visualise')return stage()
-if(tab==='Notes')return '<div class="reading"><h2>Private notebook</h2><p>Only you can read these notes.</p><textarea id="note" rows="9" placeholder="What helped you spot this pattern?">'+esc(drafts[id]??S.notes[id])+'</textarea>'+btn('note','Save notes','Check','primary')+'</div>'
-if(tab==='Practice')return '<div class="reading"><h2>'+'Your task</h2><p>'+(q?esc(q[0]):'Try the problem on LeetCode. You can time and log the attempt here.')+'</p>'+lc(id)+(q?btn('tab:Hints','Get a hint','Lightbulb'):'')+'<h3>Attempt history</h3>'+history(id)+'</div>'
-if(tab==='Hints')return '<article class="reading"><h2>Start with the constraint</h2><p>'+esc(q[0])+'</p><h3>First hint</h3><p>'+esc(q[2])+'</p>'+btn('hinglish','Stuck? Explain in Hinglish','MessageCircle')+(hint===2?'<blockquote>'+esc(q[6])+'</blockquote>':'')+'<p>'+btn('tab:Lesson','Read the explanation','BookOpen')+'</p></article>'
-if(tab==='C++')return '<article class="reading"><div class="between"><h2>C++17 solution</h2>'+btn('copycode','Copy','Copy')+'</div><pre><code>'+hilite(q[4])+'</code></pre><p>'+esc(q[5])+'</p></article>'
-return '<article class="reading editorial"><small>PATTERN LESSON</small><h2>'+esc(q[9])+'</h2><p>'+esc(q[0])+'</p><h3>Start with brute force</h3><p>'+esc(q[1])+'</p><blockquote>'+esc(q[2])+'</blockquote><h3>Why the faster method works</h3><p>'+esc(q[3])+'</p><p>'+esc(q[5])+'</p>'+lessonExtras(q)+'</article>'
+ const q=L[id]
+ if(tab==='Visualise')return stage()
+ if(tab==='Notes')return '<div class="reading"><h2>Private notebook</h2><p>Only you can read these notes.</p><textarea id="note" rows="9" placeholder="What helped you spot this pattern?">'+esc(drafts[id]??S.notes[id])+'</textarea>'+btn('note','Save notes','Check','primary')+'</div>'
+ if(!q)return '<div class="reading"><h2>Your task</h2><p>Try the problem on LeetCode. You can time and log the attempt here.</p>'+lc(id)+'</div>'
+ const guide=guideFor(id),session=coachSession(),shared={question:q,guide,esc,btn,ic}
+ if(tab==='Practice')return '<article class="coach-page"><div class="coach-intro"><span class="coach-eyebrow">INDEPENDENT PRACTICE</span><h2>Your task</h2><p>'+esc(q[0])+'</p><p class="muted">Read the full constraints on LeetCode and sketch an approach before opening help.</p><div class="coach-actions">'+lc(id)+btn('tab:Hints','Get progressive hints','Lightbulb','btn')+btn('tab:Recall','Test pattern recognition','Lightbulb','btn')+'</div></div><h3>Attempt history</h3>'+history(id)+'</article>'
+ if(tab==='Hints')return hintsView({...shared,depth:hintDepth(),showHinglish:!!session.hinglish})
+ if(tab==='C++')return solutionView({...shared,selected:session.line,hilite})
+ if(tab==='Recall')return recallView({...shared,selected:session.choice,followupOpen:!!session.followup})
+ return explanationView({...shared,related:coachRelated(q)})
 }
 function history(i,r=S.records){return (r[i]||[]).slice().reverse().map(a=>'<div class="entry">'+status(a)+' <small>'+when(a.time)+'</small><p>'+esc(a.approach)+'</p>'+(a.cpp?'<details><summary>View code</summary><pre>'+esc(a.cpp)+'</pre></details>':'')+'</div>').join('')||'<p class="muted">No attempts yet.</p>'}
 function desk(){
 if(currentPractice())return practiceDesk()
-let q=rows[id],tabs=L[id]?['Practice','Hints','Visualise','Lesson','C++','Notes']:['Practice','Notes']
-shell('<main class="desk"><div class="desk-heading"><div class="desk-context"><span>'+ic('BookOpen',15)+' Problem #'+id+'</span><span>'+esc(topics[id])+'</span></div><div class="headline"><h1>'+esc(q[3])+'</h1>'+lc(id)+'</div></div><section class="desk-workspace"><div class="tabs">'+tabs.map(t=>btn('tab:'+t,t+(tab===t?'<i class="tab-indicator" aria-hidden="true"></i>':''),'',tab===t?'active':'')).join('')+'</div><section id="lesson">'+lesson()+'</section></section></main><aside class="desk-sidebar"><section class="side-card session-card"><div class="card-heading"><h2>Study session</h2><span class="session-state">'+(clock.start?'Running':'Ready')+'</span></div><div class="session-timer"><button data-a="clock" title="Start or pause your timer" class="time">'+ic(clock.start?'Pause':'Play',20)+'<span data-clock></span></button><small>Time on this question</small></div><div class="actions">'+btn('log','Log attempt','Check','primary')+btn('compare','Compare',peer&&latest(id)?'Users':'LockKeyhole')+'</div>'+(hasSolved(S.records[id])?btn('cold:'+id,'Cold re-solve','RotateCcw','btn'):'')+'</section><section class="side-card partner-card"><div class="card-heading"><h2>Study partners</h2>'+ic('Users',18)+'</div>'+pair()+'</section><section id="steps" class="side-card steps-card">'+(tab==='Visualise'?timeline():queue(D.days[day-1][2]))+'</section><div class="bottom">'+btn('today','Today’s questions','ListChecks')+'</div></aside>')
+let q=rows[id],tabs=L[id]?['Practice','Hints','Visualise','Lesson','C++','Recall','Notes']:['Practice','Notes']
+shell('<main class="desk"><div class="desk-heading"><div class="desk-context"><span>'+ic('BookOpen',15)+' Problem #'+id+'</span>'+(tab==='Recall'?'':'<span>'+esc(topics[id])+'</span>')+'</div><div class="headline"><h1>'+esc(q[3])+'</h1>'+lc(id)+'</div></div><section class="desk-workspace"><div class="tabs">'+tabs.map(t=>btn('tab:'+t,t+(tab===t?'<i class="tab-indicator" aria-hidden="true"></i>':''),'',tab===t?'active':'')).join('')+'</div><section id="lesson">'+lesson()+'</section></section></main><aside class="desk-sidebar"><section class="side-card session-card"><div class="card-heading"><h2>Study session</h2><span class="session-state">'+(clock.start?'Running':'Ready')+'</span></div><div class="session-timer"><button data-a="clock" title="Start or pause your timer" class="time">'+ic(clock.start?'Pause':'Play',20)+'<span data-clock></span></button><small>Time on this question</small></div><div class="actions">'+btn('log','Log attempt','Check','primary')+btn('compare','Compare',peer&&latest(id)?'Users':'LockKeyhole')+'</div>'+(hasSolved(S.records[id])?btn('cold:'+id,'Cold re-solve','RotateCcw','btn'):'')+'</section><section class="side-card partner-card"><div class="card-heading"><h2>Study partners</h2>'+ic('Users',18)+'</div>'+pair()+'</section><section id="steps" class="side-card steps-card">'+(tab==='Visualise'?timeline():queue(D.days[day-1][2]))+'</section><div class="bottom">'+btn('today','Today’s questions','ListChecks')+'</div></aside>')
 }
 function practiceDesk(){
  const p=currentPractice(),problem=p.ids[p.index],lesson=L[problem],mixed=p.mode==='mixed'
- shell('<main class="wide practice-focus"><div class="study-page-head"><div><small>'+ (mixed?'QUESTION '+(p.index+1)+' OF '+p.ids.length:'FROM MEMORY')+'</small><h1>'+esc(rows[problem][3])+'</h1><p>Try the problem independently before revealing help.</p></div>'+btn('pausePractice','Pause session','Pause')+'</div>'+(mixed?'<div class="practice-segments" aria-label="Question '+(p.index+1)+' of '+p.ids.length+'">'+p.ids.map((_,i)=>'<i class="'+(i<p.index?'visited':i===p.index?'current':'')+'" aria-hidden="true"></i>').join('')+'</div>':'')+'<section class="study-section practice-panel"><div class="between"><span>Session timer</span><button data-a="clock" class="time" aria-label="Start or pause your timer">'+ic(p.clock.start?'Pause':'Play',16)+'<span data-clock></span></button></div><div class="practice-actions">'+lc(problem)+btn('log','Log attempt','Check','primary')+'</div><div class="practice-actions">'+(lesson&&!p.revealed?btn('revealPractice','Reveal help','Eye'):'')+btn('skipPractice','Skip question','SkipForward')+'</div>'+(p.revealed&&lesson?'<div class="reading"><h3>Hint</h3><p>'+esc(lesson[2])+'</p><details><summary>Reference solution</summary><pre><code>'+hilite(lesson[4])+'</code></pre></details></div>':'')+'</section></main>')
+ shell('<main class="wide practice-focus"><div class="study-page-head"><div><small>'+ (mixed?'QUESTION '+(p.index+1)+' OF '+p.ids.length:'FROM MEMORY')+'</small><h1>'+esc(rows[problem][3])+'</h1><p>Try the problem independently before revealing help.</p></div>'+btn('pausePractice','Pause session','Pause')+'</div>'+(mixed?'<div class="practice-segments" aria-label="Question '+(p.index+1)+' of '+p.ids.length+'">'+p.ids.map((_,i)=>'<i class="'+(i<p.index?'visited':i===p.index?'current':'')+'" aria-hidden="true"></i>').join('')+'</div>':'')+'<section class="study-section practice-panel"><div class="between"><span>Session timer</span><button data-a="clock" class="time" aria-label="Start or pause your timer">'+ic(p.clock.start?'Pause':'Play',16)+'<span data-clock></span></button></div><div class="practice-actions">'+lc(problem)+btn('log','Log attempt','Check','primary')+'</div><div class="practice-actions">'+(lesson&&!p.revealed?btn('revealPractice','Reveal help','Eye'):'')+btn('skipPractice','Skip question','SkipForward')+'</div>'+(lesson?practiceGuide(p,problem):'')+'</section></main>')
 }
 function stopPracticeClock(p){if(p.clock.start){p.clock.ms=(p.clock.ms||0)+Date.now()-p.clock.start;delete p.clock.start}}
 function pausePractice(){
@@ -232,7 +283,7 @@ function startPractice(mode,target){
 }
 function advancePractice(message){
  const p=currentPractice();if(!p)return
- if(++p.index<p.ids.length){p.revealed=false;p.clock={ms:0,start:Date.now()};queueSave(message);return desk()}
+ if(++p.index<p.ids.length){p.revealed=false;p.hintDepth=0;p.clock={ms:0,start:Date.now()};queueSave(message);return desk()}
  delete S.practice;practiceOpen=false;queueSave(message||'Practice complete');return goto(p.mode==='mixed'?'today':'review')
 }
 const queue=ids=>'<h3>Today’s core</h3>'+ids.map(i=>btn('q:'+i,esc(rows[i][3]),done(i)?'CircleCheck':'Circle','queue')).join('')
@@ -292,9 +343,9 @@ function sanitise(raw){
  for(let [i,n] of Object.entries(obj.az||{}))if(/^\d+$/.test(i)&&D.az[i]&&Number.isInteger(n))result.az[i]=Math.max(0,Math.min(n,D.az[i][1]))
  for(let [i,m] of Object.entries(obj.mocks||{}))if(/^\d+$/.test(i)&&D.days[i-1]?.[2].length===2&&Array.isArray(m.scores)&&m.scores.length===2&&m.scores.every(n=>/^[0-5]$/.test(String(n))))result.mocks[i]={scores:m.scores.map(Number),score:m.scores.map(Number).reduce((a,b)=>a+b,0)}
  result.studyTarget=Number.isInteger(obj.studyTarget)?Math.max(1,Math.min(10,obj.studyTarget)):5
- result.clocks={};for(const [problem,value] of Object.entries(obj.clocks||{}))if(rows[problem]&&value&&Number.isFinite(value.ms))result.clocks[problem]={ms:Math.max(0,Math.min(86400000,value.ms)),hint:Math.max(0,Math.min(3,Number(value.hint)||0))}
+ result.clocks={};for(const [problem,value] of Object.entries(obj.clocks||{}))if(rows[problem]&&value&&Number.isFinite(value.ms))result.clocks[problem]={ms:Math.max(0,Math.min(86400000,value.ms)),hint:Math.max(0,Math.min(3,Number(value.hint)||0)),...(Number.isInteger(value.hintDepth)?{hintDepth:Math.max(0,Math.min(4,value.hintDepth))}:{})}
  result.mistakes=Array.isArray(obj.mistakes)?obj.mistakes.filter(e=>rows[e?.problem]&&mistakeKinds.includes(e.kind)&&typeof e.text==='string'&&e.text.trim()&&Number.isFinite(e.time)).slice(0,1000).map(e=>({id:crypto.randomUUID(),problem:Number(e.problem),kind:e.kind,text:good(e.text,6000),fix:good(e.fix,6000),time:e.time,resolved:!!e.resolved})):[]
- if(obj.resume&&rows[obj.resume.id])result.resume={id:Number(obj.resume.id),tab:good(obj.resume.tab,20),step:Math.max(0,Math.min(10000,Number(obj.resume.step)||0)),hint:Math.max(0,Math.min(3,Number(obj.resume.hint)||0)),clock:{ms:Math.max(0,Math.min(86400000,Number(obj.resume.clock?.ms)||0))},...(Array.isArray(obj.resume.input)&&typeof obj.resume.input[0]==='string'?{input:[good(obj.resume.input[0],2000),Number(obj.resume.input[1])||0]}:{})}
+ if(obj.resume&&rows[obj.resume.id])result.resume={id:Number(obj.resume.id),tab:good(obj.resume.tab,20),step:Math.max(0,Math.min(10000,Number(obj.resume.step)||0)),hint:Math.max(0,Math.min(3,Number(obj.resume.hint)||0)),clock:{ms:Math.max(0,Math.min(86400000,Number(obj.resume.clock?.ms)||0)),...(Number.isInteger(obj.resume.clock?.hintDepth)?{hintDepth:Math.max(0,Math.min(4,obj.resume.clock.hintDepth))}:{})},...(Array.isArray(obj.resume.input)&&typeof obj.resume.input[0]==='string'?{input:[good(obj.resume.input[0],2000),Number(obj.resume.input[1])||0]}:{})}
  const practice=cleanPractice(obj.practice,rows);if(practice){stopPracticeClock(practice);result.practice={...practice,active:false}}
  result.team=obj.team?.room===U.room?{room:U.room,...cleanTeam(obj.team,U.room)}:S.team
  return result
@@ -317,15 +368,15 @@ function ensurePlan(){const p=currentPlan();if(p!==S.plan){S.plan=p;queueSave(''
 function restorePosition(){
  const position=S.resume
  if(!position||!rows[position.id])return
- id=Number(position.id);tab=['Practice','Hints','Visualise','Lesson','C++','Notes'].includes(position.tab)&&L[id]?position.tab:position.tab==='Notes'?'Notes':'Practice'
+ id=Number(position.id);tab=['Practice','Hints','Visualise','Lesson','C++','Recall','Notes'].includes(position.tab)&&L[id]?position.tab:position.tab==='Notes'?'Notes':'Practice'
  hint=Math.min(3,Math.max(0,Number(position.hint)||0));step=Math.max(0,Number(position.step)||0)
  custom={};if(examples[id]&&Array.isArray(position.input)&&typeof position.input[0]==='string')try{trace(id,...position.input);custom[id]=position.input}catch{}
- clock={ms:Math.max(0,Number(position.clock?.ms)||0),hint}
+ clock={ms:Math.max(0,Number(position.clock?.ms)||0),hint,...(Number.isInteger(position.clock?.hintDepth)?{hintDepth:Math.max(0,Math.min(4,position.clock.hintDepth))}:{})}
  if(Number.isFinite(position.clock?.start)&&position.clock.start<=Date.now()&&Date.now()-position.clock.start<86400000)clock.start=position.clock.start
  if(tab==='Visualise')step=Math.min(step,model().steps.length-1)
 }
 function rememberPosition(immediate=true){
- const value={id,tab,step,hint,clock:{ms:clock.ms||0,...(clock.start?{start:clock.start}:{})},...(custom[id]?{input:custom[id]}:{})}
+ const value={id,tab,step,hint,clock:{ms:clock.ms||0,...(Number.isInteger(clock.hintDepth)?{hintDepth:Math.max(0,Math.min(4,clock.hintDepth))}:{}),...(clock.start?{start:clock.start}:{})},...(custom[id]?{input:custom[id]}:{})}
  if(JSON.stringify(S.resume)!==JSON.stringify(value)){
  S.resume=value;clearTimeout(positionTimer)
  if(immediate)queueSave('');else positionTimer=setTimeout(()=>queueSave(''),350)
@@ -526,7 +577,8 @@ if(a==='mixed')return startPractice('mixed')
 if(a==='cold')return startPractice('cold',j||undefined)
 if(a==='pausePractice'){const mode=currentPractice()?.mode;pausePractice();return goto(mode==='cold'?'review':'today')}
 if(a==='skipPractice')return advancePractice('Question skipped')
-if(a==='revealPractice'){const p=currentPractice();if(p){p.revealed=true;queueSave('');return desk()}return}
+if(a==='revealPractice'){const p=currentPractice();if(p){p.revealed=true;p.hintDepth=1;queueSave('');return desk()}return}
+if(a==='practiceHint'){const p=currentPractice();if(p?.revealed){p.hintDepth=Math.min(4,(p.hintDepth||1)+1);queueSave('');return desk()}return}
 if(a==='resume'){pausePractice();restorePosition();if(modal.open)modal.close();return goto('desk')}
 if(a==='journalFilter'){journalMode=['all','open','resolved'].includes(val)?val:'all';return render()}
 if(a==='journalAdd')return editMistake(null)
@@ -558,8 +610,23 @@ if(a==='commandOpen'){const target=action.slice('commandOpen:'.length);modal.clo
 if(a==='search'){search='';filter='';goto('bank',false);return $('#find')?.focus()}
 if(a==='q'){if(!rows[j])return;pausePractice();pause();id=j;clock=loadClock(id);step=0;custom={};hint=clock.hint||0;tab='Practice';rememberPosition();if(modal.open)modal.close();return goto('desk')}
 if(a==='day'){day=j;S.day=j;queueSave('Day '+j+' selected');return goto('today')}
-if(a==='tab'){stop();tab=val;if(tab==='Hints')hint=Math.max(hint,1);if(tab==='Visualise')hint=Math.max(hint,2);if(tab==='C++'||tab==='Lesson')hint=3;clock.hint=hint;storeClock();rememberPosition();return desk()}
-if(a==='hinglish'){hint=2;clock.hint=2;storeClock();rememberPosition();return desk()}
+if(a==='tab'){
+ const allowed=['Practice','Notes',...(L[id]?['Hints','Visualise','Lesson','C++','Recall']:[])];if(!allowed.includes(val))return
+ stop();tab=val;const level=tab==='Visualise'?2:['C++','Lesson'].includes(tab)?3:0
+ clock.hintDepth??=hintDepth();if(level)hint=Math.max(hint,level);clock.hint=hint;storeClock();rememberPosition();return desk()
+}
+if(a==='coachHint')return revealCoachHint(j)
+if(a==='hinglish'){const session=coachSession();session.hinglish=!session.hinglish;if(session.hinglish)noteHelp(2);return desk()}
+if(a==='coachChoice'){const choice=guideFor(id).choices.find(item=>item.key===val);if(!choice)return;coachSession().choice=choice.key;noteHelp(1);return desk()}
+if(a==='coachFollowup'){const session=coachSession();session.followup=!session.followup;if(session.followup)noteHelp(2);return desk()}
+if(a==='coachLine'){const anchor=guideFor(id).annotations.find(item=>item.line===j);if(anchor){coachSession().line=j;desk();document.querySelector('[data-code-line="'+j+'"]')?.scrollIntoView({block:'nearest',behavior:motionAllowed()?'smooth':'auto'})}return}
+if(a==='predict')return openPrediction()
+if(a==='predictionReveal')return openPrediction(true)
+if(a==='predictionNext'){const target=coachSession().predictionStep+1;modal.close();updateStep(Math.min(target,model().steps.length-1));rememberPosition();return}
+if(a==='manualTrace')return openManualTrace()
+if(a==='manualAdd'){const draft=readManualDraft();if(draft&&draft.rows.length<16){draft.rows.push(['','','']);return openManualTrace()}return}
+if(a==='manualReset'){manualDrafts.delete(id);return openManualTrace()}
+if(a==='manualSave')return saveManualTrace()
 if(a==='copycode')return copy(L[id][4])
 if(a==='note'){S.notes[id]=$('#note').value;queueSave('Private note saved');delete drafts[id];return}
 if(a==='dockPause'){pause();rememberPosition();tick();return}
@@ -570,7 +637,7 @@ let n=model().steps.length;if(step>=n-1)step=0
 playing=setInterval(()=>{let next=step+1;if(next>=n-1)stop();updateStep(Math.min(next,n-1));if(!playing)rememberPosition()},(examples[id]?2000:4500)/speed);return updateStep(step)}
 if(a==='speed'){speed=speed===1?1.5:speed===1.5?2:speed===2?.5:1;if(playing){stop();return act('play')}return updateStep(step)}
 if(['prev','next','step','reset'].includes(a)){stop();if(a==='reset')delete custom[id];updateStep(a==='prev'?Math.max(0,step-1):a==='next'?Math.min(step+1,model().steps.length-1):j||0);rememberPosition(false);return}
-if(a==='input'){stop();let [raw,k]=custom[id]||examples[id];return popup('Try another input',field([3,20].includes(id)?'Enter text without commas':id===205?'Two strings, separated by a comma':id===290?'Pattern, then space-separated words':'Comma-separated values','<input id="raw" value="'+esc(raw)+'">')+(param()?field(examples[id]?.[4]||'k','<input type="number" id="k" value="'+k+'">'):'')+btn('apply','Run example','Play','primary'))}
+if(a==='input'){stop();let [raw,k]=custom[id]||examples[id];return popup('Try another input',field(extraExamples[id]?extraInputLabel(id):[3,20].includes(id)?'Enter text without commas':id===205?'Two strings, separated by a comma':id===290?'Pattern, then space-separated words':'Comma-separated values','<input id="raw" value="'+esc(raw)+'">')+(param()?field(examples[id]?.[4]||'k','<input type="number" id="k" value="'+k+'">'):'')+btn('apply','Run example','Play','primary'))}
 if(a==='apply'){let input=[$('#raw').value,Number($('#k')?.value||0)];trace(id,...input);custom[id]=input;step=0;rememberPosition();modal.close();return desk()}
 if(a==='log'){
  const p=currentPractice(),problem=p?p.ids[p.index]:id
@@ -661,7 +728,7 @@ document.addEventListener('pointermove',event=>{
  })
 },{passive:true})
 document.addEventListener('click',e=>{let b=e.target.closest('[data-a]');if(!b||b.disabled)return;interactionOrigin=b;b.disabled=true;act(b.dataset.a).catch(e=>{if(modal.open){modal.querySelector('.error')?.remove();modal.insertAdjacentHTML('beforeend','<p class="error">'+esc(e.message)+'</p>')}else toast(e.message)}).finally(()=>{b.disabled=false;if(interactionOrigin===b)interactionOrigin=null})})
-document.addEventListener('input',e=>{if(e.target.id==='command-input'){ $('#command-results').innerHTML=commandResults(e.target.value);if($('#command-0'))e.target.setAttribute('aria-activedescendant','command-0');else e.target.removeAttribute('aria-activedescendant');return}if(e.target.id==='note')drafts[id]=e.target.value;if(e.target.id==='find'||e.target.id==='filter'){search=$('#find').value;filter=$('#filter').value;$('#results').innerHTML=results()}if(e.target.id==='step'){stop();step=Number(e.target.value);rememberPosition(false);if(!examples[id]){const t=document.createElement('div');t.innerHTML=stage();for(let s of ['.walkbody','.explain'])$(s).replaceWith(t.querySelector(s));$('#steps').innerHTML=timeline();$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play');return}$('#steps').innerHTML=timeline();let tmp=document.createElement('div');tmp.innerHTML=stage();for(let s of ['.tiles','.equation','.explain'])$(s).replaceWith(tmp.querySelector(s));$('#step').style.setProperty('--pct',step*100/(Number($('#step').max)||1)+'%');$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play')}})
+document.addEventListener('input',e=>{if(e.target.closest('.manual-worksheet')){readManualDraft();return}if(e.target.id==='command-input'){ $('#command-results').innerHTML=commandResults(e.target.value);if($('#command-0'))e.target.setAttribute('aria-activedescendant','command-0');else e.target.removeAttribute('aria-activedescendant');return}if(e.target.id==='note')drafts[id]=e.target.value;if(e.target.id==='find'||e.target.id==='filter'){search=$('#find').value;filter=$('#filter').value;$('#results').innerHTML=results()}if(e.target.id==='step'){stop();step=Number(e.target.value);rememberPosition(false);if(!examples[id]){const t=document.createElement('div');t.innerHTML=stage();for(let s of ['.walkbody','.explain'])$(s).replaceWith(t.querySelector(s));$('#steps').innerHTML=timeline();$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play');return}$('#steps').innerHTML=timeline();let tmp=document.createElement('div');tmp.innerHTML=stage();for(let s of ['.tiles','.equation','.explain'])$(s).replaceWith(tmp.querySelector(s));$('#step').style.setProperty('--pct',step*100/(Number($('#step').max)||1)+'%');$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play')}})
 document.addEventListener('change',e=>{if(e.target.dataset.az){S.az[e.target.dataset.az]=Math.min(Number(e.target.max),Math.max(0,Math.floor(Number(e.target.value))));e.target.value=S.az[e.target.dataset.az];queueSave()}})
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('focus');if((e.ctrlKey||e.metaKey)&&e.key==='k'&&!modal.open){e.preventDefault();act('command')}})
 document.addEventListener('keydown',event=>{
