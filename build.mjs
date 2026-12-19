@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto'
 import {curriculum} from './curriculum.mjs'
 const catalog=curriculum(true)
 fs.mkdirSync('dist',{recursive:true})
-const files=fs.readdirSync('public').filter(f=>/\.(js|json|txt|css|html)$/.test(f)&&f!=='sw.js')
+const files=fs.readdirSync('public').filter(f=>/\.(js|json|txt|css|html|woff2)$/.test(f)&&f!=='sw.js')
 for(const f of files)fs.copyFileSync('public/'+f,'dist/'+f)
 fs.writeFileSync('dist/catalog.json',JSON.stringify(catalog))
 const offlineFiles=[...files,'catalog.json'].filter(f=>f!=='index.html'),assets=['/','/index.html',...offlineFiles.map(f=>'/'+f)]

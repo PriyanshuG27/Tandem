@@ -80,6 +80,7 @@
       if (themeTransition === transition) applyTheme(value, true)
     })
     themeTransition = transition
+    transition.ready.catch(() => {})
     transition.finished.catch(() => {}).finally(() => {
       if (themeTransition === transition) clearReveal()
     })
