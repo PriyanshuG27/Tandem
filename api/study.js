@@ -2,13 +2,7 @@ import pg from 'pg'
 import {serve,adapter,anonymousGet,directRequest} from '../backend.mjs'
 let pool,ready
 function database(){
- if(!pool){
- let region='unknown'
- try{region=new URL(process.env.DATABASE_URL).hostname.match(/(?:us|eu|ap|sa|ca|me|af|il)-(?:east|west|north|south|central|northeast|southeast|northwest|southwest)-[0-9]/)?.[0]||region}catch{}
- console.info('Tandem database region: '+region)
- pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:2,connectionTimeoutMillis:10000,idleTimeoutMillis:60000,keepAlive:true,allowExitOnIdle:true})
- }
- return pool
+ return pool??=new pg.Pool({connectionString:process.env.DATABASE_URL,max:2,connectionTimeoutMillis:10000,idleTimeoutMillis:60000,keepAlive:true,allowExitOnIdle:true})
 }
 async function initialise(){
  ready??=database().query(`
