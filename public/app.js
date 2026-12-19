@@ -16,6 +16,12 @@ const when=t=>{const value=new Date(t);return Number.isFinite(value.getTime())?d
 const drafts={}
 let timeout
 function toast(t){const notice=$('#toast');notice.textContent=t;notice.className='show';if(!matchMedia('(prefers-reduced-motion: reduce)').matches){notice.getAnimations().forEach(animation=>animation.cancel());notice.animate([{opacity:0,transform:'translate(-50%,12px) scale(.94)'},{opacity:1,transform:'translate(-50%,0) scale(1)'}],{duration:280,easing:'cubic-bezier(.2,.85,.3,1)'})}clearTimeout(timeout);timeout=setTimeout(()=>notice.className='',3400)}
+function showSolveFeedback(){
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ document.querySelector('.solve-celebration')?.remove()
+ const notice=document.createElement('div');notice.className='solve-celebration';notice.setAttribute('aria-hidden','true');notice.innerHTML='<div class="solve-emblem">'+ic('Check',30)+'</div>'+Array.from({length:8},(_,i)=>'<i style="--angle:'+(i*45)+'deg;--distance:'+(40+i%2*16)+'px"></i>').join('')
+ document.body.append(notice);setTimeout(()=>notice.remove(),950)
+}
 let profileId
 let localMode=initialOffline,authRecovery=null
 async function api(body,token){
@@ -91,7 +97,7 @@ document.body.className=roadmap?'roadmap':''
 if(focused)document.body.classList.add('focus')
 let nav=routes.map(([k,i,t])=>'<button class="nav '+(k===page?'on':'')+'" title="'+t+'" aria-label="'+t+'" '+(k===page?'aria-current="page" ':'')+'data-a="'+k+'">'+(k===page?'<i class="nav-indicator" aria-hidden="true"></i>':'')+ic(i,21)+'<span>'+t+'</span></button>').join('')
 const practice=currentPractice(),crumb=practice?'<span>'+ (practice.mode==='mixed'?'Mixed practice':'Cold re-solve')+'</span>':btn('today','Day '+String(day).padStart(2,0),'','text')+'<em>/</em><span>'+esc(D.days[day-1][1])+'</span>'+(page==='desk'?'<em>/</em><b>#'+id+'</b>':'')
-app.innerHTML='<header>'+brand+'<div class="crumb">'+crumb+'</div><div class="headerEnd">'+(peer?btn('room',avatar(me())+avatar(peer.name,'second')+'<span>'+(peer.online?'2 online':'Together')+'</span>','','people'):btn('invite',partnerLabel(),'UserPlus','invite'))+'<button type="button" class="icon theme-toggle" data-theme-toggle aria-label="Toggle color theme" title="Toggle color theme"><span class="theme-sun">'+ic('Sun')+'</span><span class="theme-moon">'+ic('Moon')+'</span></button>'+ib('command','Search','Quick search (Ctrl+K)')+ib('focus','Maximize','Toggle focus view')+'</div></header><div class="layout"><nav>'+nav+'<div class="spacer"></div>'+ib('settings','Settings','Profile and data')+'</nav>'+body+'</div>'
+app.innerHTML='<header>'+brand+'<div class="crumb">'+crumb+'</div><div class="headerEnd">'+(peer?btn('room',avatar(me())+avatar(peer.name,'second')+'<span>'+(peer.online?'2 online':'Together')+'</span>','','people'):btn('invite',partnerLabel(),'UserPlus','invite'))+'<button type="button" class="icon theme-toggle" data-theme-toggle aria-label="Toggle color theme" title="Toggle color theme"><span class="theme-sun">'+ic('Sun')+'</span><span class="theme-moon">'+ic('Moon')+'</span></button>'+'<button type="button" class="header-search" data-a="command" aria-label="Quick search (Ctrl+K)">'+ic('Search',18)+'<span>Quick search</span><kbd>Ctrl K</kbd></button>'+ib('focus','Maximize','Toggle focus view')+'</div></header><div class="layout"><nav>'+nav+'<div class="spacer"></div>'+ib('settings','Settings','Profile and data')+'</nav>'+body+'</div>'
 tick();if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
  moving.forEach((selector,index)=>{const marker=$(selector),previous=before[index];if(!marker||!previous?.width)return;const next=marker.getBoundingClientRect();if(!next.width||!next.height)return;const x=previous.x-next.x,y=previous.y-next.y;if(Math.abs(x)+Math.abs(y)<1&&Math.abs(previous.width-next.width)<1)return;marker.animate([{transform:'translate('+x+'px,'+y+'px) scale('+previous.width/next.width+','+previous.height/next.height+')'},{transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.85,.3,1)'})})
 }
@@ -511,7 +517,7 @@ if(a==='record'){
  const mistake=$('#attemptMistake').value.trim()
  if(mistake){S.mistakes??=[];S.mistakes.push({id:crypto.randomUUID(),problem,kind:$('#attemptMistakeKind').value,text:mistake,fix:$('#attemptFix').value.trim(),time,resolved:false})}
  const message='Logged · review in '+schedule.gap+' days'
- modal.close();if(p)return advancePractice(message)
+ modal.close();if(result==='Solo'||result==='Helped')showSolveFeedback();if(p)return advancePractice(message)
  clock={};hint=0;pause();rememberPosition(false);clearTimeout(positionTimer);queueSave(message,true);return desk()
 }
 if(a==='compare'){if(!peer)return roomDialog()
@@ -570,6 +576,12 @@ if(a==='exportPending'){const link=document.createElement('a');link.href=URL.cre
 if(a==='retrySync'){await flushSaves();modal.close();return toast('All changes saved')}
 if(a==='discardSync'){if(confirm('Discard the unsynced changes on this device?')){saveQueue.discard();location.reload()}return}
 }
+document.addEventListener('pointermove',event=>{
+ if(event.pointerType!=='mouse'||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ const card=event.target.closest('.plan-head,.study-metric,.practice-panel,.theme-option,.header-search')
+ if(!card)return
+ const bounds=card.getBoundingClientRect();card.style.setProperty('--pointer-x',(event.clientX-bounds.left)+'px');card.style.setProperty('--pointer-y',(event.clientY-bounds.top)+'px')
+},{passive:true})
 document.addEventListener('click',e=>{let b=e.target.closest('[data-a]');if(!b||b.disabled)return;b.disabled=true;act(b.dataset.a).catch(e=>{if(modal.open){modal.querySelector('.error')?.remove();modal.insertAdjacentHTML('beforeend','<p class="error">'+esc(e.message)+'</p>')}else toast(e.message)}).finally(()=>b.disabled=false)})
 document.addEventListener('input',e=>{if(e.target.id==='command-input'){ $('#command-results').innerHTML=commandResults(e.target.value);if($('#command-0'))e.target.setAttribute('aria-activedescendant','command-0');else e.target.removeAttribute('aria-activedescendant');return}if(e.target.id==='note')drafts[id]=e.target.value;if(e.target.id==='find'||e.target.id==='filter'){search=$('#find').value;filter=$('#filter').value;$('#results').innerHTML=results()}if(e.target.id==='step'){stop();step=Number(e.target.value);rememberPosition(false);if(!examples[id]){const t=document.createElement('div');t.innerHTML=stage();for(let s of ['.walkbody','.explain'])$(s).replaceWith(t.querySelector(s));$('#steps').innerHTML=timeline();$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play');return}$('#steps').innerHTML=timeline();let tmp=document.createElement('div');tmp.innerHTML=stage();for(let s of ['.tiles','.equation','.explain'])$(s).replaceWith(tmp.querySelector(s));$('#step').style.setProperty('--pct',step*100/(Number($('#step').max)||1)+'%');$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play')}})
 document.addEventListener('change',e=>{if(e.target.dataset.az){S.az[e.target.dataset.az]=Math.min(Number(e.target.max),Math.max(0,Math.floor(Number(e.target.value))));e.target.value=S.az[e.target.dataset.az];queueSave()}})
