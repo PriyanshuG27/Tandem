@@ -72,6 +72,17 @@ function pause(){if(clock.start){clock.ms=(clock.ms||0)+Date.now()-clock.start;d
 setInterval(tick,1000)
 const routes=[['desk','House','Study desk'],['today','ListChecks','Today'],['map','Map','Roadmap'],['bank','BookOpen','Problems'],['library','Layers','Learn'],['review','RotateCcw','Review'],['journal','NotebookPen','Journal'],['mock','Timer','Mocks'],['room','Users','Together'],['stats','ChartNoAxesColumn','Insights']]
 function popup(title,html){modal.innerHTML='<div class="between"><h2>'+title+'</h2>'+ib('close','X','Close')+'</div>'+html;if(!modal.open)modal.showModal()}
+function commandResults(query=''){
+ const term=query.trim().toLowerCase()
+ const actions=[...routes.map(([key,icon,label])=>({key,icon,label,detail:'Page'})),{key:'settings',icon:'Settings',label:'Settings',detail:'Appearance and profile'}]
+ const matches=actions.filter(item=>item.label.toLowerCase().includes(term))
+ if(term)matches.push(...D.bank.filter(([, ,number,name,pattern])=>[number,name,pattern].join(' ').toLowerCase().includes(term)).slice(0,8).map(([, ,number,name,pattern])=>({key:'q:'+number,icon:'BookOpen',label:name,detail:'#'+number+' · '+pattern})))
+ return matches.slice(0,12).map((item,index)=>'<button type="button" class="command-row" id="command-'+index+'" role="option" aria-selected="'+(index===0)+'" data-a="commandOpen:'+esc(item.key)+'">'+ic(item.icon,19)+'<span><strong>'+esc(item.label)+'</strong><small>'+esc(item.detail)+'</small></span><span class="command-enter" aria-hidden="true">↵</span></button>').join('')||'<p class="muted">No matching pages or problems.</p>'
+}
+function openCommand(){
+ popup('Quick search','<div class="command-search">'+ic('Search',20)+'<input id="command-input" role="combobox" aria-label="Search pages and questions" aria-controls="command-results" aria-expanded="true" autocomplete="off" placeholder="Find a page or problem…"></div><div id="command-results" role="listbox" aria-label="Search results">'+commandResults()+'</div><div class="command-footer"><span><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span><span><kbd>Enter</kbd> Open</span><span><kbd>Esc</kbd> Close</span></div>')
+ const input=$('#command-input');input.setAttribute('aria-activedescendant','command-0');input.focus()
+}
 function shell(body){
 const moving=['.nav-indicator','.tab-indicator'];const before=moving.map(selector=>$(selector)?.getBoundingClientRect());
 const roadmap=page==='map'
@@ -80,7 +91,7 @@ document.body.className=roadmap?'roadmap':''
 if(focused)document.body.classList.add('focus')
 let nav=routes.map(([k,i,t])=>'<button class="nav '+(k===page?'on':'')+'" title="'+t+'" aria-label="'+t+'" '+(k===page?'aria-current="page" ':'')+'data-a="'+k+'">'+(k===page?'<i class="nav-indicator" aria-hidden="true"></i>':'')+ic(i,21)+'<span>'+t+'</span></button>').join('')
 const practice=currentPractice(),crumb=practice?'<span>'+ (practice.mode==='mixed'?'Mixed practice':'Cold re-solve')+'</span>':btn('today','Day '+String(day).padStart(2,0),'','text')+'<em>/</em><span>'+esc(D.days[day-1][1])+'</span>'+(page==='desk'?'<em>/</em><b>#'+id+'</b>':'')
-app.innerHTML='<header>'+brand+'<div class="crumb">'+crumb+'</div><div class="headerEnd">'+(peer?btn('room',avatar(me())+avatar(peer.name,'second')+'<span>'+(peer.online?'2 online':'Together')+'</span>','','people'):btn('invite',partnerLabel(),'UserPlus','invite'))+'<button type="button" class="icon theme-toggle" data-theme-toggle aria-label="Toggle color theme" title="Toggle color theme"><span class="theme-sun">'+ic('Sun')+'</span><span class="theme-moon">'+ic('Moon')+'</span></button>'+ib('search','Search','Find a problem')+ib('focus','Maximize','Toggle focus view')+'</div></header><div class="layout"><nav>'+nav+'<div class="spacer"></div>'+ib('settings','Settings','Profile and data')+'</nav>'+body+'</div>'
+app.innerHTML='<header>'+brand+'<div class="crumb">'+crumb+'</div><div class="headerEnd">'+(peer?btn('room',avatar(me())+avatar(peer.name,'second')+'<span>'+(peer.online?'2 online':'Together')+'</span>','','people'):btn('invite',partnerLabel(),'UserPlus','invite'))+'<button type="button" class="icon theme-toggle" data-theme-toggle aria-label="Toggle color theme" title="Toggle color theme"><span class="theme-sun">'+ic('Sun')+'</span><span class="theme-moon">'+ic('Moon')+'</span></button>'+ib('command','Search','Quick search (Ctrl+K)')+ib('focus','Maximize','Toggle focus view')+'</div></header><div class="layout"><nav>'+nav+'<div class="spacer"></div>'+ib('settings','Settings','Profile and data')+'</nav>'+body+'</div>'
 tick();if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
  moving.forEach((selector,index)=>{const marker=$(selector),previous=before[index];if(!marker||!previous?.width)return;const next=marker.getBoundingClientRect();if(!next.width||!next.height)return;const x=previous.x-next.x,y=previous.y-next.y;if(Math.abs(x)+Math.abs(y)<1&&Math.abs(previous.width-next.width)<1)return;marker.animate([{transform:'translate('+x+'px,'+y+'px) scale('+previous.width/next.width+','+previous.height/next.height+')'},{transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.85,.3,1)'})})
 }
@@ -467,6 +478,8 @@ if(a==='mock'&&j)return showMock(j)
 if(a==='begin'){S.mocks[j]={start:Date.now()};queueSave('Timer started');return showMock(j)}
 if(a==='finish'){let scores=[$('#s0').value,$('#s1').value];if(scores.some(v=>!/^[0-5]$/.test(v)))throw Error('Enter both scores from 0 to 5.');S.mocks[j]={scores,score:+scores[0]+ +scores[1]};queueSave();modal.close();return render()}
 if(routes.some(r=>r[0]===a))return goto(a)
+if(a==='command')return openCommand()
+if(a==='commandOpen'){const target=action.slice('commandOpen:'.length);modal.close();return act(target)}
 if(a==='search'){search='';filter='';goto('bank',false);return $('#find')?.focus()}
 if(a==='q'){if(!rows[j])return;pausePractice();pause();id=j;clock=loadClock(id);step=0;custom={};hint=clock.hint||0;tab='Practice';rememberPosition();if(modal.open)modal.close();return goto('desk')}
 if(a==='day'){day=j;S.day=j;queueSave('Day '+j+' selected');return goto('today')}
@@ -558,9 +571,18 @@ if(a==='retrySync'){await flushSaves();modal.close();return toast('All changes s
 if(a==='discardSync'){if(confirm('Discard the unsynced changes on this device?')){saveQueue.discard();location.reload()}return}
 }
 document.addEventListener('click',e=>{let b=e.target.closest('[data-a]');if(!b||b.disabled)return;b.disabled=true;act(b.dataset.a).catch(e=>{if(modal.open){modal.querySelector('.error')?.remove();modal.insertAdjacentHTML('beforeend','<p class="error">'+esc(e.message)+'</p>')}else toast(e.message)}).finally(()=>b.disabled=false)})
-document.addEventListener('input',e=>{if(e.target.id==='note')drafts[id]=e.target.value;if(e.target.id==='find'||e.target.id==='filter'){search=$('#find').value;filter=$('#filter').value;$('#results').innerHTML=results()}if(e.target.id==='step'){stop();step=Number(e.target.value);rememberPosition(false);if(!examples[id]){const t=document.createElement('div');t.innerHTML=stage();for(let s of ['.walkbody','.explain'])$(s).replaceWith(t.querySelector(s));$('#steps').innerHTML=timeline();$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play');return}$('#steps').innerHTML=timeline();let tmp=document.createElement('div');tmp.innerHTML=stage();for(let s of ['.tiles','.equation','.explain'])$(s).replaceWith(tmp.querySelector(s));$('#step').style.setProperty('--pct',step*100/(Number($('#step').max)||1)+'%');$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play')}})
+document.addEventListener('input',e=>{if(e.target.id==='command-input'){ $('#command-results').innerHTML=commandResults(e.target.value);if($('#command-0'))e.target.setAttribute('aria-activedescendant','command-0');else e.target.removeAttribute('aria-activedescendant');return}if(e.target.id==='note')drafts[id]=e.target.value;if(e.target.id==='find'||e.target.id==='filter'){search=$('#find').value;filter=$('#filter').value;$('#results').innerHTML=results()}if(e.target.id==='step'){stop();step=Number(e.target.value);rememberPosition(false);if(!examples[id]){const t=document.createElement('div');t.innerHTML=stage();for(let s of ['.walkbody','.explain'])$(s).replaceWith(t.querySelector(s));$('#steps').innerHTML=timeline();$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play');return}$('#steps').innerHTML=timeline();let tmp=document.createElement('div');tmp.innerHTML=stage();for(let s of ['.tiles','.equation','.explain'])$(s).replaceWith(tmp.querySelector(s));$('#step').style.setProperty('--pct',step*100/(Number($('#step').max)||1)+'%');$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play')}})
 document.addEventListener('change',e=>{if(e.target.dataset.az){S.az[e.target.dataset.az]=Math.min(Number(e.target.max),Math.max(0,Math.floor(Number(e.target.value))));e.target.value=S.az[e.target.dataset.az];queueSave()}})
-document.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('focus');if((e.ctrlKey||e.metaKey)&&e.key==='k'&&!modal.open){e.preventDefault();act('search')}})
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('focus');if((e.ctrlKey||e.metaKey)&&e.key==='k'&&!modal.open){e.preventDefault();act('command')}})
+document.addEventListener('keydown',event=>{
+ if(event.target.id!=='command-input'||!['ArrowUp','ArrowDown','Enter'].includes(event.key))return
+ const options=[...document.querySelectorAll('.command-row')];if(!options.length)return
+ event.preventDefault();const current=options.findIndex(option=>option.getAttribute('aria-selected')==='true')
+ if(event.key==='Enter'){options[Math.max(0,current)].click();return}
+ const next=(current+(event.key==='ArrowDown'?1:-1)+options.length)%options.length
+ options.forEach((option,index)=>option.setAttribute('aria-selected',String(index===next)))
+ event.target.setAttribute('aria-activedescendant',options[next].id);options[next].scrollIntoView({block:'nearest'})
+})
 document.addEventListener('keydown',e=>{const cell=e.target.closest?.('[data-a^="heat:"]'),offset={ArrowLeft:-7,ArrowRight:7,ArrowUp:-1,ArrowDown:1}[e.key];if(!cell||!offset)return;e.preventDefault();const next=document.querySelector('[data-a="heat:'+shiftDay(cell.dataset.a.slice(5),offset)+'"]');if(next){cell.tabIndex=-1;next.tabIndex=0;next.focus()}})
 await restorePending()
 if(S.practice)S.practice=cleanPractice(S.practice,rows)

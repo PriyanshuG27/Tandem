@@ -10,7 +10,12 @@
     midnight: { name: 'Midnight', mode: 'dark', bg: '#131e30' },
     black: { name: 'OLED Black', mode: 'dark', bg: '#090a0c' },
     light: { name: 'Classic Light', mode: 'light', bg: '#f8f9fb' },
-    soft: { name: 'Soft Light', mode: 'light', bg: '#e9edf1' }
+    soft: { name: 'Soft Light', mode: 'light', bg: '#e9edf1' },
+    github: { name: 'Developer Dark', mode: 'dark', bg: '#0d1117' },
+    forest: { name: 'Forest', mode: 'dark', bg: '#17211e' },
+    ocean: { name: 'Deep Ocean', mode: 'dark', bg: '#002b36' },
+    paper: { name: 'Paper', mode: 'light', bg: '#f5f2e9' },
+    contrast: { name: 'High Contrast', mode: 'dark', bg: '#080808' }
   }
   const valid = value => Object.hasOwn(themes, value)
   const read = key => { try { return localStorage.getItem(key) } catch { return null } }
@@ -42,7 +47,7 @@
 
   function picker() {
     return '<section class="theme-settings" aria-label="Appearance"><h3>Appearance</h3><p class="muted">Choose your theme. Changes apply instantly on this device.</p><div class="theme-options">' + Object.entries(themes).map(([key, option]) =>
-      '<button type="button" class="theme-option" data-theme-choice="' + key + '" aria-pressed="' + (key === theme) + '"><span class="theme-preview theme-preview-' + key + '" aria-hidden="true"><i></i><b>Aa</b><em></em></span><span class="theme-name">' + option.name + '<span class="theme-selected" aria-hidden="true">✓</span></span></button>'
+      '<button type="button" class="theme-option" data-theme-choice="' + key + '" aria-pressed="' + (key === theme) + '"><span class="theme-preview theme-preview-' + key + '" aria-hidden="true"><i></i><b>Aa</b><em></em><small></small></span><span class="theme-name">' + option.name + '<span class="theme-selected" aria-hidden="true">✓</span></span></button>'
     ).join('') + '</div></section>'
   }
   window.TandemTheme = { picker }
