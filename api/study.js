@@ -1,5 +1,5 @@
 import pg from 'pg'
-import {serve,adapter} from '../backend.mjs'
+import {serve,adapter,anonymousGet} from '../backend.mjs'
 let pool,ready
 async function initialise(){
  pool??=new pg.Pool({connectionString:process.env.DATABASE_URL,max:2,connectionTimeoutMillis:10000})
@@ -28,7 +28,7 @@ CREATE INDEX IF NOT EXISTS tandem_auth_limit_expiry ON tandem_auth_limits(expire
  await ready
 }
 export default async function handler(req,res){
- if(!process.env.DATABASE_URL)return serve(req,res,()=>null)
+ if(!process.env.DATABASE_URL||anonymousGet(req))return serve(req,res,()=>null)
  try{
  await initialise()
  // Serialize room changes, recovery rotation, and session issuance across instances.

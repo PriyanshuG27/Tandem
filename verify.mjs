@@ -8,6 +8,9 @@ const db=new DatabaseSync(':memory:')
 const schema=readFileSync('api/study.js','utf8').split('pool.query(`')[1].split('`)')[0].replaceAll('ADD COLUMN IF NOT EXISTS','ADD COLUMN')
 db.exec(schema)
 const env={DATABASE_URL:'mock',TANDEM_KEY_1:randomUUID()}
+let anonymousStatus
+await serve({method:'GET',headers:{}},{setHeader(){},status(code){anonymousStatus=code;return this},json(){}},()=>{throw Error('Anonymous requests must not initialise the database')},env)
+assert.equal(anonymousStatus,401)
 const binding=adapter({query:(s,a)=>({rows:db.prepare(s.replace(/\$\d+/g,'?')).all(...a)})})
 const digest=s=>createHash('sha256').update(s).digest('hex')
 async function request(cookie='',body,status=200,origin='https://unit.test',profile){

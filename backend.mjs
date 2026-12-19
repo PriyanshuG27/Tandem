@@ -5,6 +5,8 @@ const credential=()=>randomBytes(32).toString('hex')
 const lifetime=30*24*60*60*1000
 const same=(a,b)=>timingSafeEqual(Buffer.from(hash(a),'hex'),Buffer.from(hash(b),'hex'))
 const authOps=['create','joinSpace','recover','recoverLegacy']
+const sessionTicket=req=>req.headers.cookie?.match(/(?:^|;\s*)__Host-tandem=([^;]+)/)?.[1]||''
+export const anonymousGet=req=>req.method==='GET'&&!validProof(sessionTicket(req))
 export function adapter(pool){
  return {prepare(query){
  let n=0
@@ -25,7 +27,8 @@ export async function serve(req,res,connect,env=process.env){
  if(post&&(!body||typeof body!=='object'||Array.isArray(body)))return fail(400,'Invalid request.')
  if(post&&JSON.stringify(body).length>4200000)return fail(413,'Too much encrypted data. Export your progress first.')
  const cookie=value=>res.setHeader('Set-Cookie','__Host-tandem='+value+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+(value?lifetime/1000:0))
- const ticket=req.headers.cookie?.match(/(?:^|;\s*)__Host-tandem=([^;]+)/)?.[1]||''
+ const ticket=sessionTicket(req)
+ if(anonymousGet(req))return fail(401,'Sign in again to sync.')
  const db=await connect()
  const sql=(query,...args)=>db.prepare(query).bind(...args)
  const now=Date.now()
