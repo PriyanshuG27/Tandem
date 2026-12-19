@@ -3,6 +3,9 @@
   const preferenceKey = 'tandem:theme'
   const themes = {
     dark: { name: 'Graphite', mode: 'dark', bg: '#181a1d' },
+    nord: { name: 'Nord', mode: 'dark', bg: '#2e3440' },
+    mocha: { name: 'Mocha', mode: 'dark', bg: '#1e1e2e' },
+    latte: { name: 'Latte', mode: 'light', bg: '#eff1f5' },
     slate: { name: 'Slate', mode: 'dark', bg: '#252b32' },
     midnight: { name: 'Midnight', mode: 'dark', bg: '#131e30' },
     black: { name: 'OLED Black', mode: 'dark', bg: '#090a0c' },
