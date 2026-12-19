@@ -5,9 +5,10 @@ const credential=()=>randomBytes(32).toString('hex')
 const lifetime=30*24*60*60*1000
 const same=(a,b)=>timingSafeEqual(Buffer.from(hash(a),'hex'),Buffer.from(hash(b),'hex'))
 const authOps=['create','joinSpace','createShort','joinShortSpace','lookupInvite','recover','recoverLegacy']
+let lastAuthCleanup=0
 const sessionTicket=req=>req.headers.cookie?.match(/(?:^|;\s*)__Host-tandem=([^;]+)/)?.[1]||''
 export const anonymousGet=req=>req.method==='GET'&&!validProof(sessionTicket(req))
-export const directRequest=req=>req.method==='GET'||(req.method==='POST'&&req.body?.op==='save')
+export const directRequest=req=>req.method==='GET'||(req.method==='POST'&&['save','lookupInvite'].includes(req.body?.op))
 export function adapter(pool){
  return {prepare(query){
  let n=0
@@ -72,7 +73,7 @@ export async function serve(req,res,connect,env=process.env){
  }
  if(authOps.includes(body?.op)){
  const ip=String(req.headers['x-vercel-forwarded-for']||'unknown').split(',')[0].trim().slice(0,100)
- await sql('DELETE FROM tandem_auth_limits WHERE expires<=?',now).run()
+ if(now-lastAuthCleanup>=900000){await sql('DELETE FROM tandem_auth_limits WHERE expires<=?',now).run();lastAuthCleanup=now}
  const bucket=await sql('INSERT INTO tandem_auth_limits(client,attempts,expires) VALUES(?,1,?) ON CONFLICT(client) DO UPDATE SET attempts=CASE WHEN tandem_auth_limits.expires<=? THEN 1 ELSE tandem_auth_limits.attempts+1 END, expires=CASE WHEN tandem_auth_limits.expires<=? THEN excluded.expires ELSE tandem_auth_limits.expires END RETURNING attempts',hash(ip),now+900000,now,now).first()
  if(bucket.attempts>30)return fail(429,'Too many attempts. Try again in 15 minutes.')
  if(body.op==='lookupInvite'){
