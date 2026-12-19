@@ -50,11 +50,51 @@
       '<button type="button" class="theme-option" data-theme-choice="' + key + '" aria-pressed="' + (key === theme) + '"><span class="theme-preview theme-preview-' + key + '" aria-hidden="true"><i></i><b>Aa</b><em></em><small></small></span><span class="theme-name">' + option.name + '<span class="theme-selected" aria-hidden="true">✓</span></span></button>'
     ).join('') + '</div></section>'
   }
+  let themeTransition = null
+  let pendingTheme = null
+  function clearReveal() {
+    themeTransition?.skipTransition()
+    themeTransition = null
+    pendingTheme = null
+    delete root.dataset.themeReveal
+    for (const key of ['--theme-x','--theme-y','--theme-radius']) root.style.removeProperty(key)
+  }
+
+  function toggleTheme(button) {
+    const value = themes[pendingTheme || theme].mode === 'dark' ? lastLight : lastDark
+    if (themeTransition || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      clearReveal()
+      applyTheme(value, true)
+      return
+    }
+    const bounds = button.getBoundingClientRect()
+    const x = bounds.left + bounds.width / 2
+    const y = bounds.top + bounds.height / 2
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
+    pendingTheme = value
+    root.dataset.themeReveal = 'true'
+    root.style.setProperty('--theme-x', x + 'px')
+    root.style.setProperty('--theme-y', y + 'px')
+    root.style.setProperty('--theme-radius', radius + 'px')
+    const transition = document.startViewTransition(() => {
+      if (themeTransition === transition) applyTheme(value, true)
+    })
+    themeTransition = transition
+    transition.finished.catch(() => {}).finally(() => {
+      if (themeTransition === transition) clearReveal()
+    })
+  }
+
   window.TandemTheme = { picker }
   applyTheme(theme)
   document.addEventListener('click', event => {
     const choice = event.target.closest('[data-theme-choice]')
-    if (choice) applyTheme(choice.dataset.themeChoice, true)
-    else if (event.target.closest('[data-theme-toggle]')) applyTheme(themes[theme].mode === 'dark' ? lastLight : lastDark, true)
+    if (choice) {
+      clearReveal()
+      applyTheme(choice.dataset.themeChoice, true)
+      return
+    }
+    const toggle = event.target.closest('[data-theme-toggle]')
+    if (toggle) toggleTheme(toggle)
   })
 })()
