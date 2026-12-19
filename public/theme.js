@@ -6,7 +6,7 @@ try {
 } catch {}
 function applyTheme(value) {
   root.dataset.theme = value
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', value === 'dark' ? '#101513' : '#fbfcfa')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', value === 'dark' ? '#242322' : '#eeeae2')
 }
 applyTheme(theme)
 document.addEventListener('click', event => {

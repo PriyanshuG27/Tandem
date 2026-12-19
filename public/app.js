@@ -15,7 +15,7 @@ const dateFormat=new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',ho
 const when=t=>{const value=new Date(t);return Number.isFinite(value.getTime())?dateFormat.format(value):'Invalid date'}
 const drafts={}
 let timeout
-function toast(t){$('#toast').textContent=t;$('#toast').className='show';clearTimeout(timeout);timeout=setTimeout(()=>$('#toast').className='',3400)}
+function toast(t){const notice=$('#toast');notice.textContent=t;notice.className='show';if(!matchMedia('(prefers-reduced-motion: reduce)').matches){notice.getAnimations().forEach(animation=>animation.cancel());notice.animate([{opacity:0,transform:'translate(-50%,12px) scale(.94)'},{opacity:1,transform:'translate(-50%,0) scale(1)'}],{duration:280,easing:'cubic-bezier(.2,.85,.3,1)'})}clearTimeout(timeout);timeout=setTimeout(()=>notice.className='',3400)}
 let profileId
 let localMode=initialOffline,authRecovery=null
 async function api(body,token){
@@ -73,14 +73,17 @@ setInterval(tick,1000)
 const routes=[['desk','House','Study desk'],['today','ListChecks','Today'],['map','Map','Roadmap'],['bank','BookOpen','Problems'],['library','Layers','Learn'],['review','RotateCcw','Review'],['journal','NotebookPen','Journal'],['mock','Timer','Mocks'],['room','Users','Together'],['stats','ChartNoAxesColumn','Insights']]
 function popup(title,html){modal.innerHTML='<div class="between"><h2>'+title+'</h2>'+ib('close','X','Close')+'</div>'+html;if(!modal.open)modal.showModal()}
 function shell(body){
+const moving=['.nav-indicator','.tab-indicator'];const before=moving.map(selector=>$(selector)?.getBoundingClientRect());
 const roadmap=page==='map'
 const focused=document.body.classList.contains('focus')
 document.body.className=roadmap?'roadmap':''
 if(focused)document.body.classList.add('focus')
-let nav=routes.map(([k,i,t])=>'<button class="nav '+(k===page?'on':'')+'" title="'+t+'" aria-label="'+t+'" data-a="'+k+'">'+ic(i,21)+'<span>'+t+'</span></button>').join('')
+let nav=routes.map(([k,i,t])=>'<button class="nav '+(k===page?'on':'')+'" title="'+t+'" aria-label="'+t+'" '+(k===page?'aria-current="page" ':'')+'data-a="'+k+'">'+(k===page?'<i class="nav-indicator" aria-hidden="true"></i>':'')+ic(i,21)+'<span>'+t+'</span></button>').join('')
 const practice=currentPractice(),crumb=practice?'<span>'+ (practice.mode==='mixed'?'Mixed practice':'Cold re-solve')+'</span>':btn('today','Day '+String(day).padStart(2,0),'','text')+'<em>/</em><span>'+esc(D.days[day-1][1])+'</span>'+(page==='desk'?'<em>/</em><b>#'+id+'</b>':'')
 app.innerHTML='<header>'+brand+'<div class="crumb">'+crumb+'</div><div class="headerEnd">'+(peer?btn('room',avatar(me())+avatar(peer.name,'second')+'<span>'+(peer.online?'2 online':'Together')+'</span>','','people'):btn('invite',partnerLabel(),'UserPlus','invite'))+'<button type="button" class="icon theme-toggle" data-theme-toggle aria-label="Toggle color theme" title="Toggle color theme"><span class="theme-sun">'+ic('Sun')+'</span><span class="theme-moon">'+ic('Moon')+'</span></button>'+ib('search','Search','Find a problem')+ib('focus','Maximize','Toggle focus view')+'</div></header><div class="layout"><nav>'+nav+'<div class="spacer"></div>'+ib('settings','Settings','Profile and data')+'</nav>'+body+'</div>'
-tick()
+tick();if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+ moving.forEach((selector,index)=>{const marker=$(selector),previous=before[index];if(!marker||!previous?.width)return;const next=marker.getBoundingClientRect();if(!next.width||!next.height)return;const x=previous.x-next.x,y=previous.y-next.y;if(Math.abs(x)+Math.abs(y)<1&&Math.abs(previous.width-next.width)<1)return;marker.animate([{transform:'translate('+x+'px,'+y+'px) scale('+previous.width/next.width+','+previous.height/next.height+')'},{transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.85,.3,1)'})})
+}
 }
 function field(l,input){return '<label>'+l+input+'</label>'}
 function status(a){return !a?'<span class="muted">Pending</span>':'<span class="'+(a.result==='Stuck'?'warn':'success')+'">'+esc(a.result)+' · '+fmt(a.seconds)+'</span>'}
@@ -140,7 +143,7 @@ function history(i,r=S.records){return (r[i]||[]).slice().reverse().map(a=>'<div
 function desk(){
 if(currentPractice())return practiceDesk()
 let q=rows[id],tabs=L[id]?['Practice','Hints','Visualise','Lesson','C++','Notes']:['Practice','Notes']
-shell('<main class="desk"><div class="headline"><h1>'+esc(q[3])+'</h1>'+lc(id)+'</div><div class="tabs">'+tabs.map(t=>btn('tab:'+t,t,'',tab===t?'active':'')).join('')+'</div><section id="lesson">'+lesson()+'</section></main><aside><div class="between"><h2>Session</h2><button data-a="clock" title="Start or pause your timer" class="time">'+ic(clock.start?'Pause':'Play',16)+'<span data-clock></span></button></div>'+pair()+'<div class="actions">'+btn('log','Log attempt','Check','primary')+btn('compare','Compare',peer&&latest(id)?'Users':'LockKeyhole')+'</div>'+(hasSolved(S.records[id])?btn('cold:'+id,'Cold re-solve','RotateCcw','btn'):'')+'<hr><section id="steps">'+(tab==='Visualise'?timeline():queue(D.days[day-1][2]))+'</section><div class="bottom">'+btn('today','Today’s questions','ListChecks')+'</div></aside>')
+shell('<main class="desk"><div class="headline"><h1>'+esc(q[3])+'</h1>'+lc(id)+'</div><div class="tabs">'+tabs.map(t=>btn('tab:'+t,t+(tab===t?'<i class="tab-indicator" aria-hidden="true"></i>':''),'',tab===t?'active':'')).join('')+'</div><section id="lesson">'+lesson()+'</section></main><aside><div class="between"><h2>Session</h2><button data-a="clock" title="Start or pause your timer" class="time">'+ic(clock.start?'Pause':'Play',16)+'<span data-clock></span></button></div>'+pair()+'<div class="actions">'+btn('log','Log attempt','Check','primary')+btn('compare','Compare',peer&&latest(id)?'Users':'LockKeyhole')+'</div>'+(hasSolved(S.records[id])?btn('cold:'+id,'Cold re-solve','RotateCcw','btn'):'')+'<hr><section id="steps">'+(tab==='Visualise'?timeline():queue(D.days[day-1][2]))+'</section><div class="bottom">'+btn('today','Today’s questions','ListChecks')+'</div></aside>')
 }
 function practiceDesk(){
  const p=currentPractice(),problem=p.ids[p.index],lesson=L[problem],mixed=p.mode==='mixed'
