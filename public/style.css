@@ -122,3 +122,7 @@ nav{overflow-y:auto;gap:clamp(4px,1.35vh,14px)}nav>.icon,nav>.nav{flex-shrink:0}
 .stage small{letter-spacing:.06em}
 @media(max-width:650px){.tiles{width:94%}.tile{font-size:clamp(.55rem,calc(135cqw / var(--count) / var(--length)),1.2rem)}}
 
+.auth-card{margin:clamp(25px,10vh,100px) auto;width:min(92%,480px);border:1px solid var(--line);border-radius:22px;padding:clamp(24px,5vw,38px);display:grid;gap:18px;background:var(--bg)}
+.auth-card form,.auth-card label,.auth-card #invitation:not(:empty){display:grid;gap:10px}
+.auth-card form{gap:18px}.auth-card input:not([type=checkbox]),.auth-card textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);resize:vertical}.auth-card textarea{overflow-wrap:anywhere}
+.auth-card .auth-options{display:flex;gap:6px;flex-wrap:wrap}.auth-card [aria-pressed=true]{background:var(--select)}.auth-card .primary{padding:14px}.auth-card button:disabled{opacity:.45;cursor:default}.auth-card .auth-check{display:flex;gap:10px;align-items:center}.auth-card small[role=alert]{color:#a22}

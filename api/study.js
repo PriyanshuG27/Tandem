@@ -1,7 +1,7 @@
 import pg from 'pg'
 import {serve,adapter} from '../backend.mjs'
 let pool,ready
-async function connect(){
+async function initialise(){
  pool??=new pg.Pool({connectionString:process.env.DATABASE_URL,max:2,connectionTimeoutMillis:10000})
  ready??=pool.query(`
 CREATE TABLE IF NOT EXISTS tandem_learners (
@@ -9,11 +9,43 @@ CREATE TABLE IF NOT EXISTS tandem_learners (
   invite TEXT UNIQUE, state TEXT NOT NULL, version INTEGER DEFAULT 0 NOT NULL, seen BIGINT NOT NULL,
   UNIQUE (room, seat)
 );
+ALTER TABLE tandem_learners ADD COLUMN IF NOT EXISTS recovery_hash TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS tandem_recovery_unique ON tandem_learners(recovery_hash);
+CREATE TABLE IF NOT EXISTS tandem_sessions (
+  token_hash TEXT PRIMARY KEY, uid TEXT NOT NULL REFERENCES tandem_learners(uid) ON DELETE CASCADE,
+  expires BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tandem_session_uid ON tandem_sessions(uid);
+CREATE INDEX IF NOT EXISTS tandem_session_expiry ON tandem_sessions(expires);
+CREATE TABLE IF NOT EXISTS tandem_auth_limits (
+  client TEXT PRIMARY KEY, attempts INTEGER NOT NULL, expires BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tandem_auth_limit_expiry ON tandem_auth_limits(expires);
  `).catch(e=>{ready=null;throw e})
  await ready
- return adapter(pool)
 }
 export default async function handler(req,res){
- try{return await serve(req,res,connect)}
- catch(e){console.error('Tandem request failed',e.code||e.name);return res.status(503).json({error:'Check the database connection and retry.'})}
+ if(!process.env.DATABASE_URL)return serve(req,res,()=>null)
+ try{
+ await initialise()
+ // Serialize room changes, recovery rotation, and session issuance across instances.
+ for(let attempt=0;attempt<3;attempt++){
+ const client=await pool.connect()
+ try{
+ await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE')
+ const response={headers:{},code:200,setHeader(k,v){this.headers[k]=v},status(v){this.code=v;return this},json(v){this.body=v}}
+ await serve(req,response,()=>adapter(client))
+ await client.query('COMMIT')
+ for(const [key,value] of Object.entries(response.headers))res.setHeader(key,value)
+ return res.status(response.code).json(response.body)
+ }catch(e){
+ await client.query('ROLLBACK').catch(()=>{})
+ if(!['40001','40P01'].includes(e.code)||attempt===2)throw e
+ }finally{client.release()}
+ }
+ }catch(e){
+ console.error('Tandem request failed',e.code||e.name)
+ res.setHeader('Cache-Control','private, no-store')
+ return res.status(503).json({error:'Check the database connection and retry.'})
+ }
 }

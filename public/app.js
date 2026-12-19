@@ -7,16 +7,20 @@ const ib=(a,i,label)=>'<button type="button" class="icon" title="'+label+'" aria
 const fmt=s=>[Math.floor(s/60),s%60].map(x=>String(x).padStart(2,'0')).join(':')
 const when=t=>new Date(t).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
 const drafts={}
-let timeout
+let timeout,visibleInvite=null
 function toast(t){$('#toast').textContent=t;$('#toast').className='show';clearTimeout(timeout);timeout=setTimeout(()=>$('#toast').className='',3400)}
+let profileId
 async function api(body){
-let r=await fetch('/api/study',body?{method:'POST',headers:{'Content-Type':'application/json','X-Tandem':'1'},body:JSON.stringify(body)}:{cache:'no-store'})
+let r=await fetch('/api/study',body?{method:'POST',headers:{'Content-Type':'application/json','X-Tandem':'1','X-Tandem-Profile':profileId},body:JSON.stringify(body)}:{cache:'no-store',headers:profileId?{'X-Tandem-Profile':profileId}:{}})
+if(r.status===401||r.status===403){location.reload();throw Error('Your session changed. Sign in again.')}
 if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'Cannot sync. Check the server and try again.')
 return r.json()}
 const get=p=>fetch(p).then(r=>r.json())
 let [D,L,U]=await Promise.all([get('data.json'),get('catalog.json'),api()]).catch(e=>{app.textContent='Tandem could not load. '+e.message;throw e})
+profileId=U.profileId;app.dataset.profile=profileId
+const storageKey=key=>'tandem:'+profileId+':'+key
 const rows=Object.fromEntries(D.bank.map(x=>[x[2],x]))
-let S=U.state,peer=U.partner,day=S.day||1,page='desk',id=localStorage.tandemLast*1||560,tab='Visualise',step=2,playing,speed=1,hint=0,custom={},viewDay=day,filter='',search='',saving=false
+let S=U.state,peer=U.partner,day=S.day||1,page='desk',id=sessionStorage[storageKey('last')]*1||560,tab='Visualise',step=2,playing,speed=1,hint=0,custom={},viewDay=day,filter='',search='',saving=false
 if(!rows[id])id=560
 if(!L[id]||id!==560){tab='Practice';step=0}
 S.records??={};S.notes??={};S.mocks??={};S.chat??=[];S.az??={}
@@ -27,10 +31,10 @@ const link=i=>'https://leetcode.com/problems/'+rows[i][3].toLowerCase().replace(
 const lc=i=>'<a target="_blank" rel="noopener noreferrer" class="btn" href="'+link(i)+'">LeetCode '+ic('ExternalLink',15)+'</a>'
 const avatar=(n,c='')=>'<span class="avatar '+c+'">'+esc(n[0].toUpperCase())+'</span>'
 const brand='<button data-a="desk" class="brand"><svg width="35" height="32" viewBox="0 0 35 32" fill="currentColor"><path d="M1 23 16 2h7L8 23zm9 5L25 7h7L17 28z"/></svg>Tandem</button>'
-let clock=JSON.parse(localStorage['clock'+id]||'{}')
+let clock=JSON.parse(sessionStorage[storageKey('clock'+id)]||'{}')
 const elapsed=()=>Math.floor(((clock.ms||0)+(clock.start?Date.now()-clock.start:0))/1000)
 function tick(){document.querySelectorAll('[data-clock]').forEach(el=>el.textContent=fmt(elapsed()))}
-function pause(){if(clock.start){clock.ms=(clock.ms||0)+Date.now()-clock.start;delete clock.start}localStorage['clock'+id]=JSON.stringify(clock)}
+function pause(){if(clock.start){clock.ms=(clock.ms||0)+Date.now()-clock.start;delete clock.start}sessionStorage[storageKey('clock'+id)]=JSON.stringify(clock)}
 setInterval(tick,1000)
 const routes=[['desk','House','Study desk'],['today','ListChecks','Today'],['map','Map','Roadmap'],['bank','BookOpen','Problems'],['library','Layers','Learn'],['review','RotateCcw','Review'],['mock','Timer','Mocks'],['room','Users','Together'],['stats','ChartNoAxesColumn','Insights']]
 function popup(title,html){modal.innerHTML='<div class="between"><h2>'+title+'</h2>'+ib('close','X','Close')+'</div>'+html;if(!modal.open)modal.showModal()}
@@ -166,7 +170,7 @@ function important(){
  return pending.length?'<h3>Revisit these patterns</h3>'+pending.slice(0,6).map(i=>btn('q:'+i,esc(L[i]?.[9]||rows[i][4])+'<small>#'+i+' · '+esc(latest(i).result)+'</small>','','maprow')).join(''):''
 }
 function profile(){
- popup('Profile & data',field('Display name','<input id="name" value="'+esc(U.name)+'" maxlength="26">')+field('Starting LeetCode count','<input type="number" min="0" max="10000" id="baseCount" value="'+(S.baseline??0)+'">')+btn('rename','Save profile','Check','primary')+'<hr><p>Export a personal backup including private notes and code. Chat stays in the room.</p>'+btn('export','Export JSON','Download')+field('Restore a progress backup','<input id="backup" type="file" accept=".json,application/json">')+btn('restore','Import selected file','History')+'<p class="muted">Restoring replaces your study data after confirmation. Export a copy first.</p><button type="button" class="btn" id="logout">Sign out</button>')
+ popup('Profile & data',field('Display name','<input id="name" value="'+esc(U.name)+'" maxlength="26">')+field('Starting LeetCode count','<input type="number" min="0" max="10000" id="baseCount" value="'+(S.baseline??0)+'">')+btn('rename','Save profile','Check','primary')+'<hr><p>Export a personal backup including private notes and code. Chat stays in the room.</p>'+btn('export','Export JSON','Download')+field('Restore a progress backup','<input id="backup" type="file" accept=".json,application/json">')+btn('restore','Import selected file','History')+'<p class="muted">Restoring replaces your study data after confirmation. Export a copy first.</p><p>Replace your recovery code and sign out other devices if it may have been exposed.</p>'+btn('rotateRecovery','Replace recovery code','LockKeyhole')+'<button type="button" class="btn" id="logout">Sign out</button>')
 }
 function pageBody(){
 if(page==='library')return library()
@@ -199,11 +203,12 @@ if(saving||v.version<U.version)return
 let old=JSON.stringify(peer),changed=v.version>U.version
 if((changed||old!==JSON.stringify(v.partner))&&!body&&(modal.open||document.activeElement?.matches('input,textarea,select')||playing))return
 if(changed){S={records:{},notes:{},chat:[],az:{},mocks:{},...v.state};day=S.day||1}
+if(v.invite)visibleInvite=v.invite;else if(!v.hasInvite||v.partner)visibleInvite=null
 U=v;peer=v.partner
 if((changed||old!==JSON.stringify(peer))&&!modal.open&&!document.activeElement.matches('input,textarea,select')&&!playing)render()
 }
 setInterval(()=>{if(!document.hidden&&!saving)refresh().catch(()=>{})},12000)
-function roomDialog(){popup('Private study room',peer?'<p>Connected to '+esc(peer.name)+'. Leaving keeps each person’s own attempts and notes.</p>'+btn('leave','Leave room','Users'):'<p>Both of you open the same hosted site. Create a one-time code and send it privately, or join with a code.</p>'+field('Your name','<input id="name" maxlength="26" value="'+esc(U.name==='Learner'?'':U.name)+'" placeholder="Enter a display name">')+(U.invite?'<div class="tools"><code>'+U.invite+'</code>'+btn('copy','Copy code','Copy')+'</div>':'')+btn('new',U.invite?'Replace code':'Create code','Link','primary')+'<hr>'+field('Partner’s invite code','<input id="code" placeholder="16 characters" autocomplete="off">')+btn('join','Join room','Users'))}
+function roomDialog(){popup('Private study room',peer?'<p>Connected to '+esc(peer.name)+'. Leaving keeps each person’s own attempts and notes.</p>'+btn('leave','Leave room','Users'):'<p>Both of you open the same hosted site. Create a one-time code and send it privately, or join with a code.</p>'+field('Your name','<input id="name" maxlength="26" value="'+esc(U.name==='Learner'?'':U.name)+'" placeholder="Enter a display name">')+(visibleInvite?'<div class="tools"><code>'+esc(visibleInvite)+'</code>'+btn('copy','Copy code','Copy')+'</div>':'')+btn('new',U.hasInvite?'Replace code':'Create code','Link','primary')+'<hr>'+field('Partner’s invite code','<input id="code" placeholder="32 characters" autocomplete="off">')+btn('join','Join room','Users'))}
 async function copy(t){try{await navigator.clipboard.writeText(t);toast('Copied')}catch{popup('Copy text','<textarea readonly rows="6">'+esc(t)+'</textarea>')}}
 let mockInt
 function showMock(j){
@@ -220,13 +225,13 @@ if(a==='begin'){S.mocks[j]={start:Date.now()};await save('Timer started');return
 if(a==='finish'){let scores=[$('#s0').value,$('#s1').value];if(scores.some(v=>!/^[0-5]$/.test(v)))throw Error('Enter both scores from 0 to 5.');S.mocks[j]={scores,score:+scores[0]+ +scores[1]};await save();modal.close();return render()}
 if(routes.some(r=>r[0]===a))return goto(a)
 if(a==='search'){search='';filter='';goto('bank');return $('#find').focus()}
-if(a==='q'){if(!rows[j])return;pause();id=j;localStorage.tandemLast=id;clock=JSON.parse(localStorage['clock'+id]||'{}');step=0;custom={};hint=clock.hint||0;tab='Practice';return goto('desk')}
+if(a==='q'){if(!rows[j])return;pause();id=j;sessionStorage[storageKey('last')]=id;clock=JSON.parse(sessionStorage[storageKey('clock'+id)]||'{}');step=0;custom={};hint=clock.hint||0;tab='Practice';return goto('desk')}
 if(a==='day'){day=j;S.day=j;await save('Day '+j+' selected');return goto('today')}
-if(a==='tab'){stop();tab=val;if(tab==='Hints')hint=Math.max(hint,1);if(tab==='Visualise')hint=Math.max(hint,2);if(tab==='C++'||tab==='Lesson')hint=3;clock.hint=hint;localStorage['clock'+id]=JSON.stringify(clock);return desk()}
-if(a==='hinglish'){hint=2;clock.hint=2;localStorage['clock'+id]=JSON.stringify(clock);return desk()}
+if(a==='tab'){stop();tab=val;if(tab==='Hints')hint=Math.max(hint,1);if(tab==='Visualise')hint=Math.max(hint,2);if(tab==='C++'||tab==='Lesson')hint=3;clock.hint=hint;sessionStorage[storageKey('clock'+id)]=JSON.stringify(clock);return desk()}
+if(a==='hinglish'){hint=2;clock.hint=2;sessionStorage[storageKey('clock'+id)]=JSON.stringify(clock);return desk()}
 if(a==='copycode')return copy(L[id][4])
 if(a==='note'){S.notes[id]=$('#note').value;await save('Private note saved');delete drafts[id];return}
-if(a==='clock'){if(clock.start)pause();else{clock.start=Date.now();localStorage['clock'+id]=JSON.stringify(clock)}$('.time').innerHTML=ic(clock.start?'Pause':'Play',16)+'<span data-clock></span>';tick();return}
+if(a==='clock'){if(clock.start)pause();else{clock.start=Date.now();sessionStorage[storageKey('clock'+id)]=JSON.stringify(clock)}$('.time').innerHTML=ic(clock.start?'Pause':'Play',16)+'<span data-clock></span>';tick();return}
 if(a==='play'){
 if(playing){stop();return updateStep(step)}
 let n=model().steps.length;if(step>=n-1)step=0
@@ -248,7 +253,7 @@ clock={};pause();hint=0;modal.close();await refresh();return desk()}
 if(a==='compare'){if(!peer)return roomDialog()
 return popup('Compare · #'+id,'<h3>Your attempts</h3>'+history(id)+'<h3>'+esc(peer.name)+'</h3>'+(latest(id)?history(id,peer.records):'<p>Log your attempt first to reveal their approach.</p>'))}
 if(a==='invite')return roomDialog()
-if(a==='copy')return copy(U.invite)
+if(a==='copy')return copy(visibleInvite)
 if(a==='new'||a==='join'||a==='rename'){
 let name=$('#name').value.trim();if(!name)throw Error('Enter your name first.')
 if(a==='rename'){let b=Number($('#baseCount').value);if(!Number.isInteger(b)||b<0||b>10000)throw Error('Use a whole number from 0 to 10,000.');S.baseline=b}
@@ -257,6 +262,8 @@ if(a==='new')roomDialog();else modal.close();return render()}
 if(a==='leave'){if(!confirm('Disconnect both study partners?'))return;await refresh({op:'leave'});modal.close();return render()}
 if(a==='send'){let text=$('#message').value.trim();if(!text)return;S.chat.push({t:Date.now(),text,room:U.room});try{await save('Sent')}catch(e){S.chat.pop();throw e}return render()}
 if(a==='settings')return profile()
+if(a==='rotateRecovery'){if(!confirm('Replace your recovery code and sign out other devices?'))return;const r=await api({op:'rotateRecovery'});return popup('Save your new recovery code','<p>Your previous code is now invalid. Keep this new code private.</p><textarea id="newRecovery" readonly rows="3">'+esc(r.recovery)+'</textarea>'+btn('copyRecovery','Copy recovery code','Copy'))}
+if(a==='copyRecovery')return copy($('#newRecovery').value)
 if(a==='restore'){
  const file=$('#backup').files[0]
  if(!file||file.size>1300000)throw Error('Choose a JSON backup smaller than 1.3 MB.')

@@ -11,7 +11,7 @@ async function call(uid,body,expected=200){
  assert.equal(r.status,expected);return r.json()
 }
 const invite=(await call('a',{op:'invite'})).invite
-assert.equal(invite.length,16)
+assert.equal(invite.length,32)
 const save=(id,r)=>call(id,{op:'save',version:0,name:id,state:{records:{560:[{result:'Solo',seconds:30,time:Date.now(),approach:r,cpp:'C++'}]},notes:{560:'private'}}})
 await save('a','prefix')
 let partner=(await call('b',{op:'join',code:invite})).partner
