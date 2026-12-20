@@ -9,14 +9,66 @@ const list = (items, esc, ordered = false) =>
   '</' +
   (ordered ? 'ol' : 'ul') +
   '>'
-const section = (title, body, klass = '') =>
-  '<section class="coach-section ' +
-  klass +
-  '"><h3>' +
-  title +
-  '</h3>' +
-  body +
-  '</section>'
+const section = (title, body, klass = '') => {
+  const chapter = /^(\d+)\. (.+)$/.exec(title)
+  return (
+    '<section class="coach-section ' +
+    klass +
+    (chapter ? ' coach-chapter' : '') +
+    '"' +
+    (chapter
+      ? ' id="lesson-section-' +
+        chapter[1] +
+        '" data-lesson-section="' +
+        chapter[1] +
+        '"'
+      : '') +
+    '><h3>' +
+    (chapter
+      ? '<span class="chapter-number">' +
+        chapter[1].padStart(2, '0') +
+        '</span><span>' +
+        chapter[2] +
+        '</span>'
+      : title) +
+    '</h3>' +
+    body +
+    '</section>'
+  )
+}
+const lessonChapters = [
+  'Obvious approach',
+  'Recognize the pattern',
+  'Solution subgoals',
+  'Why it works',
+  'Worked example',
+  'Complexity and pitfalls',
+  'Test yourself',
+]
+export function lessonOutlineView(extraClass = '') {
+  return (
+    '<div class="lesson-outline ' +
+    extraClass +
+    '" role="navigation" aria-label="Lesson contents"><h3>In this lesson</h3><div class="lesson-outline-list">' +
+    lessonChapters
+      .map(
+        (title, index) =>
+          '<button type="button" data-a="lessonJump:' +
+          (index + 1) +
+          '" data-chapter-link="' +
+          (index + 1) +
+          '"' +
+          (index === 0 ? ' aria-current="location"' : '') +
+          '><span>' +
+          String(index + 1).padStart(2, '0') +
+          '</span><strong>' +
+          title +
+          '</strong></button>',
+      )
+      .join('') +
+    '</div></div>'
+  )
+}
 const para = (value, esc) => '<p>' + html(value, esc) + '</p>'
 
 export function hintsView({
@@ -35,6 +87,8 @@ export function hintsView({
       return (
         '<div class="hint-step ' +
         (revealed ? 'revealed' : next ? 'next' : 'locked') +
+        '" data-hint="' +
+        (index + 1) +
         '"><span class="hint-index">' +
         (revealed ? ic('Check', 16) : String(index + 1)) +
         '</span><div><h3>' +
@@ -55,7 +109,7 @@ export function hintsView({
     })
     .join('')
   return (
-    '<article class="coach-page"><div class="coach-intro"><span class="coach-eyebrow">GUIDED HINTS</span><h2>Let’s figure this out</h2><p>Start with the smallest clue and only reveal more when you get stuck. Try stating the next step before you open it.</p><blockquote>' +
+    '<article class="coach-page hint-page"><div class="coach-intro"><span class="coach-eyebrow">GUIDED HINTS</span><h2>Let’s figure this out</h2><p>Start with the smallest clue and only reveal more when you get stuck. Try stating the next step before you open it.</p><blockquote>' +
     html(question[0], esc) +
     '</blockquote></div><div class="hint-progress" role="progressbar" aria-label="Hints revealed" aria-valuenow="' +
     depth +
@@ -92,14 +146,22 @@ export function hintsView({
   )
 }
 
-export function explanationView({ question, guide, esc, btn, related, concrete = '' }) {
+export function explanationView({
+  question,
+  guide,
+  esc,
+  btn,
+  related,
+  concrete = '',
+}) {
   const p = guide.profile
   return (
-    '<article class="coach-page"><div class="coach-intro"><span class="coach-eyebrow">' +
+    '<article class="coach-page lesson-page"><div class="coach-intro"><span class="coach-eyebrow">' +
     html(question[9], esc) +
     '</span><h2>Understand the approach</h2><p>' +
     html(question[0], esc) +
     '</p></div>' +
+    lessonOutlineView('lesson-outline-inline') +
     section(
       '1. Start with the obvious approach',
       para(question[1], esc) +
@@ -131,7 +193,8 @@ export function explanationView({ question, guide, esc, btn, related, concrete =
     ) +
     section(
       '5. Walk through an example',
-      concrete + '<ol class="coach-trace-reference">' +
+      concrete +
+        '<ol class="coach-trace-reference">' +
         question[8]
           .map(
             (step, i) =>
@@ -215,14 +278,15 @@ export function solutionView({ question, guide, selected, esc, btn, hilite }) {
     )
     .join('')
   return (
-    '<article class="coach-page"><div class="coach-intro"><span class="coach-eyebrow">C++17 REFERENCE</span><div class="between"><h2>Read the implementation</h2>' +
-    btn('copycode', 'Copy code', 'Copy') +
+    '<article class="coach-page solution-page"><div class="coach-intro"><span class="coach-eyebrow">C++17 REFERENCE</span><div class="between"><h2>Read the implementation</h2>' +
     '</div><p>Match the actual statements to the reasoning. Select a code checkpoint to highlight it.</p></div><div class="coach-actions">' +
     btn('tab:Lesson', 'Back to explanation', 'BookOpen', 'btn') +
     btn('tab:Visualise', 'Run through an example', 'Play', 'btn') +
+    '</div><div class="code-window"><div class="code-window-header"><span><i aria-hidden="true"></i> solution.cpp</span>' +
+    btn('copycode', 'Copy code', 'Copy', 'btn') +
     '</div><pre class="annotated-code"><code>' +
     lines +
-    '</code></pre><div class="code-anchors" aria-label="Code checkpoints">' +
+    '</code></pre></div><div class="code-anchors" aria-label="Code checkpoints">' +
     anchors +
     '</div><div class="coach-callout code-explanation" id="code-explanation" aria-live="polite">' +
     (active
@@ -262,13 +326,17 @@ export function recallView({
     reveal = !!choice
   const options = guide.choices
     .map(
-      (item) =>
+      (item, index) =>
         '<button class="recall-option ' +
         (selected === item.key ? 'selected' : '') +
         (reveal && item.key === 'correct' ? ' correct' : '') +
         '" data-a="coachChoice:' +
         html(item.key, esc) +
-        '"><span>' +
+        '" aria-pressed="' +
+        (selected === item.key) +
+        '"><span class="recall-letter" aria-hidden="true">' +
+        String.fromCharCode(65 + index) +
+        '</span><span class="recall-label">' +
         html(item.label, esc) +
         '</span>' +
         (reveal && item.key === 'correct'
@@ -280,7 +348,7 @@ export function recallView({
     )
     .join('')
   return (
-    '<article class="coach-page"><div class="coach-intro"><span class="coach-eyebrow">RETRIEVAL PRACTICE</span><h2>Explain it without the solution</h2>' +
+    '<article class="coach-page recall-page"><div class="coach-intro"><span class="coach-eyebrow">RETRIEVAL PRACTICE</span><h2>Explain it without the solution</h2>' +
     para(question[0], esc) +
     '</div>' +
     section(

@@ -481,8 +481,9 @@ export function traceFrameView(session, code, esc, btn, ic) {
         '</p><small>Compare your prediction with the actual diagram and explanation.</small></div>'
       : ''
   const lab = visualLabView(session, code, esc, btn)
+  const progress = Math.round((index / Math.max(1, n)) * 100)
   return (
-    '<div class="exec-frame-header"><div><small>' +
+    '<div class="exec-playback"><div class="exec-frame-header"><div><small>' +
     (done
       ? 'COMPUTED RESULT'
       : line
@@ -490,37 +491,52 @@ export function traceFrameView(session, code, esc, btn, ic) {
         : 'OPERATION COMPLETE') +
     '</small><h3>' +
     (done ? 'Your result' : 'Checkpoint ' + (index + 1)) +
-    '</h3></div><span class="exec-step-count">' +
+    '</h3></div><div class="exec-player-meta"><span class="exec-live-state">' +
+    (session.playing ? 'Playing' : done ? 'Complete' : 'Paused') +
+    '</span><strong class="exec-step-count">' +
     (index + 1) +
     ' / ' +
     (n + 1) +
-    '</span></div><div class="exec-progress" style="--exec-progress:' +
-    Math.round((index / Math.max(1, n)) * 100) +
-    '%"><i></i></div><div class="exec-controls">' +
+    '</strong></div></div><div class="exec-controls"><div class="exec-controls-actions">' +
     btn('execPrev', 'Previous', 'SkipBack', 'btn') +
     btn(
       'execPlay',
       session.playing ? 'Pause' : 'Play',
       session.playing ? 'Pause' : 'Play',
-      'btn',
+      session.playing ? 'primary' : 'btn',
     ) +
     btn('execNext', 'Next', 'SkipForward', 'primary') +
     btn('execEnd', 'Result', 'Check', 'btn') +
     btn('execSpeed', (session.speed || 1) + '×', '', 'btn') +
     (!done ? btn('execPredict', 'Predict next', 'Lightbulb', 'btn') : '') +
-    '<input type="range" id="exec-step" min="0" max="' +
+    btn('execEditInput', 'Input', 'Braces', 'btn') +
+    '</div><div class="exec-scrubber"><input type="range" id="exec-step" min="0" max="' +
     n +
     '" value="' +
     index +
-    '" aria-label="Execution checkpoint"></div>' +
-    prediction +
-    tutor +
+    '" style="--pct:' +
+    progress +
+    '%" aria-label="Execution checkpoint" aria-valuetext="Checkpoint ' +
+    (index + 1) +
+    ' of ' +
+    (n + 1) +
+    '"><small>' +
+    progress +
+    '%</small></div></div></div>' +
+    '<div class="exec-canvas-column">' +
     lab +
     (done
-      ? '<section class="exec-state exec-result"><strong>Computed output</strong>' +
+      ? '<section class="exec-state exec-result"><div class="exec-result-label">' +
+        ic('Check', 18) +
+        '<strong>Computed output</strong></div>' +
         resultMarkup(session, esc) +
         '</section>'
       : '') +
+    '</div><div class="exec-teaching-column">' +
+    tutor +
+    prediction +
+    '</div>' +
+    '<div class="exec-debug-column">' +
     inputPreview(session, esc) +
     (!done
       ? '<details class="exec-debug-details"><summary>Source code and captured variables</summary>' +
@@ -532,7 +548,8 @@ export function traceFrameView(session, code, esc, btn, ic) {
       ? '<p class="muted exec-limit">The first ' +
         n +
         ' checkpoints are shown. The result was computed by completing the full execution.</p>'
-      : '')
+      : '') +
+    '</div>'
   )
 }
 export function traceDialogView(session, meta, esc, btn) {
@@ -549,16 +566,16 @@ export function traceDialogView(session, meta, esc, btn) {
       '</ul></details>'
     : ''
   return (
-    '<div class="exec-dialog"><div class="exec-editor"><div class="between"><strong>Custom input</strong><span class="exec-private">Runs on device</span></div><p>Enter a short test case that obeys the LeetCode constraints. Each outer array item is one argument. For trees use level-order values with null for missing children; for lists use their values.</p><code class="exec-format">' +
+    '<div class="exec-dialog" id="exec-frame"><div class="exec-playback-slot"></div><div class="exec-canvas-slot"></div><div class="exec-insights"><div class="exec-teaching-slot"></div><div class="exec-editor" id="exec-editor"><div class="between"><strong>Custom input</strong><span class="exec-private">Runs on device</span></div><label for="exec-input">Arguments (JSON)</label><code class="exec-format">' +
     esc(meta.format) +
-    '</code><textarea spellcheck="false" aria-label="Custom JSON input" id="exec-input" rows="4" maxlength="12000">' +
+    '</code><textarea spellcheck="false" aria-label="Custom JSON input" id="exec-input" rows="3" maxlength="12000">' +
     esc(session.raw) +
-    '</textarea>' +
+    '</textarea><details class="exec-input-help"><summary>Input format and constraints</summary><p>Enter a short test case that obeys the LeetCode constraints. Each outer array item is one argument. For trees use level-order values with null for missing children; for lists use their values.</p></details>' +
     operations +
     '<div class="coach-actions">' +
     btn('execRun', 'Run C++', 'Play', 'primary') +
     btn('execReset', 'Use example', 'RotateCcw', 'btn') +
-    '</div><p id="exec-error" class="error" role="alert"></p></div><div class="exec-frame" id="exec-frame"></div></div>'
+    '</div><p id="exec-error" class="error" role="alert"></p></div></div><div class="exec-debug-slot"></div></div>'
   )
 }
 export function workedExecutionView(sample, question, esc, btn) {

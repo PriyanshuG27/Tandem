@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254">
+  <title>Tandem</title>
+  <defs>
+    <linearGradient id="iris" x1="0" y1=".7" x2="1" y2=".3">
+      <stop stop-color="#9585ed"/><stop offset=".32" stop-color="#cabfff"/>
+      <stop offset=".65" stop-color="#887fe7"/><stop offset="1" stop-color="#c8bfff"/>
+    </linearGradient>
+    <linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="662" y1="400" x2="518" y2="650">
+      <stop stop-color="#433b9d" stop-opacity="0"/><stop offset=".28" stop-color="#433b9d"/><stop offset=".46" stop-color="#695dc9" stop-opacity=".62"/><stop offset="1" stop-color="#c9bfff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="jade" gradientUnits="userSpaceOnUse" x1="493" y1="1039" x2="704" y2="550">
+      <stop stop-color="#42c697"/><stop offset=".5" stop-color="#a2ffda"/>
+      <stop offset=".79" stop-color="#5ddcae"/><stop offset="1" stop-color="#008d61"/>
+    </linearGradient>
+    <linearGradient id="mint" gradientUnits="userSpaceOnUse" x1="435" y1="235" x2="334" y2="520">
+      <stop stop-color="#a1ffda"/><stop offset=".54" stop-color="#65dfb5"/><stop offset="1" stop-color="#a8ffda"/>
+    </linearGradient>
+    <linearGradient id="turn" gradientUnits="userSpaceOnUse" x1="580" y1="386" x2="750" y2="553">
+      <stop stop-color="#95f9ce" stop-opacity="0"/><stop offset="1" stop-color="#23ae80"/>
+    </linearGradient>
+    <path id="back" d="M317 1040 489 625C542 490 588 379 697 313 837 207 1063 271 1173 234 1125 315 1095 403 1013 406 899 411 817 419 769 488 696 586 659 592 620 671L450 1040Z"/>
+    <path id="front" d="M95 442C184 289 211 247 350 247 551 244 737 274 773 420 791 488 758 554 716 687 726 613 664 483 573 438 464 382 194 391 95 442Z"/>
+  </defs>
+  <rect width="1254" height="1254" rx="258" fill="#0a1415"/>
+  <use href="#back" fill="url(#iris)"/><use href="#back" fill="url(#fold)"/>
+  <path fill="url(#jade)" d="M463 1040 621 680Q647 608 673 532C721 569 731 641 716 687L606 1014Q600 1040 576 1040Z"/>
+  <use href="#front" fill="url(#mint)"/><use href="#front" fill="url(#turn)"/>
+</svg>

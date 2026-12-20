@@ -1,11 +1,11 @@
-import {motionEnabled,captureRows,animateRows,animateStudyPage,animateFiltered,installMotionFeedback,installPremiumPointer,installAccordionMotion,observePageReveals,animateCommandResults} from './ui-motion.js'
+import {motionEnabled,captureRows,animateRows,animateStudyPage,animateFiltered,installMotionFeedback,installPremiumPointer,installAccordionMotion,observePageReveals,animateCommandResults,captureDeskState,animateDeskState,observeLessonOutline} from './ui-motion.js'
 import {captureVisual,mountVisualLab} from './visual-lab.js'
 import {runTrace,cancelTrace,validateTraceInput,traceDialogView,traceFrameView,workedExecutionView} from './trace-ui.js'
 import {extraExamples,extraParameter,extraInputLabel} from './extra-traces.js'
 import icons from './icons.js'
 import {trace,examples} from './trace.js'
 import {lessonGuide} from './lesson-coach.js'
-import {hintsView,explanationView,solutionView,recallView} from './coach-ui.js'
+import {hintsView,explanationView,solutionView,recallView,lessonOutlineView} from './coach-ui.js'
 import {activePair,decryptSnapshot,encryptPrivate,decryptPrivate,encryptShared,inviteMaterial,shortInvitation,shortJoin,normaliseShort,downloadRecovery,lockVault,recoveryMaterial,randomKey,rememberedWrap,rememberWrap,forgetWrap,seal,unseal} from './crypto.js'
 import {initialSnapshot,initialAssets,initialOffline,offlineAuthProof,waitBeforeLogout} from './gate.js'
 import {createSaveQueue} from './sync.js'
@@ -68,7 +68,7 @@ const due=()=>Object.keys(S.records).filter(i=>latest(i)?.due<=Date.now())
 const link=i=>'https://leetcode.com/problems/'+rows[i][3].toLowerCase().replace(/['()`]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/-$/,'')+'/'
 const lc=i=>'<a target="_blank" rel="noopener noreferrer" class="btn" href="'+link(i)+'">LeetCode '+ic('ExternalLink',15)+'</a>'
 const avatar=(n,c='')=>'<span class="avatar '+c+'">'+esc(n[0].toUpperCase())+'</span>'
-const brand='<button data-a="today" class="brand" aria-label="Tandem dashboard"><svg width="35" height="32" viewBox="0 0 35 32" fill="currentColor"><path d="M1 23 16 2h7L8 23zm9 5L25 7h7L17 28z"/></svg>Tandem</button>'
+const brand='<button data-a="today" class="brand" aria-label="Tandem dashboard"><img class="tandem-mark" src="/tandem.svg" width="34" height="34" alt="">Tandem</button>'
 function loadClock(problem){
  if(S.clocks?.[problem])return {...S.clocks[problem]}
  const key=storageKey('clock'+problem),value=sessionStorage.getItem(key)
@@ -121,8 +121,9 @@ function openCommand(){
  animateCommandResults($('#command-results'));const input=$('#command-input');input.setAttribute('aria-activedescendant','command-0');input.focus()
 }
 function shell(body){
-const moving=['.nav-indicator','.tab-indicator','.chart-indicator'];const before=moving.map(selector=>$(selector)?.getBoundingClientRect());
+const moving=['.nav-indicator','.tab-indicator','.chart-indicator','.filter-indicator'];const before=moving.map(selector=>$(selector)?.getBoundingClientRect());
 const previousMetrics=new Map([...document.querySelectorAll('[data-roll]')].map(el=>[el.dataset.roll,Number(el.textContent)]))
+const previousDesk=captureDeskState($('main.desk'));
 const previousPage=document.body.dataset.view
 const previousRows=previousPage===page&&page!=='today'?captureRows($('main')):new Map()
 const previousGoal=$('.daily-ring')?.style.getPropertyValue('--ring-value')
@@ -141,10 +142,10 @@ document.body.dataset.view=page
 const practice=currentPractice(),crumb=practice?'<span>'+ (practice.mode==='mixed'?'Mixed practice':'Cold re-solve')+'</span>':page==='desk'?'<span>Study desk</span><em>/</em><b>#'+id+'</b>': '<span>Workspace</span><em>/</em><b>'+esc(routes.find(route=>route[0]===page)?.[2]||'Today')+'</b>'
 app.innerHTML='<header>'+brand+'<div class="crumb">'+crumb+'</div><div class="headerEnd">'+(peer?btn('room',avatar(me())+avatar(peer.name,'second')+'<span>'+(peer.online?'2 online':'Together')+'</span>','','people'):btn('invite',partnerLabel(),'UserPlus','invite'))+'<button type="button" class="icon theme-toggle" data-theme-toggle aria-label="Toggle color theme" title="Toggle color theme"><span class="theme-sun">'+ic('Sun')+'</span><span class="theme-moon">'+ic('Moon')+'</span></button>'+'<button type="button" class="header-search" data-a="command" aria-label="Quick search (Ctrl+K)">'+ic('Search',18)+'<span>Quick search</span><kbd>Ctrl K</kbd></button>'+ib('focus','Maximize','Toggle focus view')+'</div></header><div class="layout"><nav>'+nav+'</nav>'+body+'</div><div class="session-dock" inert><span class="session-dot"></span><button data-a="desk" class="dock-return"><strong>Study session</strong><small>Return to question</small></button><span class="dock-clock" data-clock></span><button class="icon" data-a="dockPause" aria-label="Pause study timer">'+ic('Pause',18)+'</button></div>'
 if(motionAllowed()){for(const el of document.querySelectorAll('[data-roll]')){const end=Number(el.textContent),start=previousMetrics.get(el.dataset.roll);if(!Number.isFinite(start)||start===end||!Number.isFinite(end))continue;const began=performance.now();const update=now=>{if(!el.isConnected)return;const t=Math.min(1,(now-began)/420);el.textContent=Math.round(start+(end-start)*(1-Math.pow(1-t,3)));if(t<1)requestAnimationFrame(update)};requestAnimationFrame(update)}}
-tick();if(motionEnabled()){
+tick();animateDeskState($('main.desk'),previousDesk);observeLessonOutline($('main.desk'));if(motionEnabled()){
  moving.forEach((selector,index)=>{const marker=$(selector),previous=before[index];if(!marker||!previous?.width)return;const next=marker.getBoundingClientRect();if(!next.width||!next.height)return;const x=previous.x-next.x,y=previous.y-next.y;if(Math.abs(x)+Math.abs(y)<1&&Math.abs(previous.width-next.width)<1)return;marker.animate([{transform:'translate('+x+'px,'+y+'px) scale('+previous.width/next.width+','+previous.height/next.height+')'},{transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.85,.3,1)'})})
 }
-observePageReveals($('main'),previousPage!==page);if(previousPage!==page&&page!=='today')animateStudyPage($('main'));else if(previousPage===page&&page!=='today')animateRows($('main'),previousRows)
+observePageReveals($('main'),previousPage!==page||previousDesk?.tab!==$('main.desk')?.dataset.deskTab);if(previousPage!==page&&page!=='today')animateStudyPage($('main'));else if(previousPage===page&&page!=='today')animateRows($('main'),previousRows)
 if(motionAllowed()&&previousPage!==page&&page==='today'&&document.documentElement.dataset.motion!=='calm'){
  const cards=[...document.querySelectorAll('.dashboard-top>section,.dashboard-stats>button,.dashboard-grid .study-section,.dashboard-grid .dashboard-card')]
  cards.forEach((card,i)=>{card.animate([{opacity:.15,transform:'translateY(14px) scale(.985)'},{opacity:1,transform:'none'}],{duration:450,delay:Math.min(i*45,180),easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'})})
@@ -179,13 +180,40 @@ const loadTraceSamples=()=>fetch('trace-samples.json').then(r=>r.ok?r.json():{})
 function stopTracePlayback(){clearInterval(traceClock);traceClock=null;if(liveExecution)liveExecution.playing=false}
 function renderLiveFrame(){
  const target=$('#exec-frame'),session=liveExecution;if(!session||!target)return
- const code=L[session.id][4],before=captureVisual(target),active=document.activeElement,keyboardFocus=active?.matches(':focus-visible'),key=active?.closest('[data-a]')?.dataset.a,nodeKey=active?.closest('[data-viz-node]')?.dataset.vizNode,cellKey=active?.closest('[data-viz-cell]')?.dataset.vizCell
+ const code=L[session.id][4],before=captureVisual(target,Number(target.dataset.index)!==session.index),active=document.activeElement,keyboardFocus=active?.matches(':focus-visible'),key=active?.closest('[data-a]')?.dataset.a,nodeKey=active?.closest('[data-viz-node]')?.dataset.vizNode,cellKey=active?.closest('[data-viz-cell]')?.dataset.vizCell
  const previewOpen=target.querySelector('.exec-input-preview')?.open,debugOpen=target.querySelector('.exec-debug-details')?.open,viewport=target.querySelector('.viz-viewport'),scroll=viewport?{x:viewport.scrollLeft,y:viewport.scrollTop}:null
- target.innerHTML=traceFrameView(session,code,esc,btn,ic)
+ const oldIndex=Number(target.dataset.index),oldTutor=target.querySelector('.exec-tutor')?.textContent
+ const template=document.createElement('template');template.innerHTML=traceFrameView(session,code,esc,btn,ic)
+ const next=template.content,player=target.querySelector('.exec-playback-slot'),canvas=target.querySelector('.exec-canvas-slot'),teaching=target.querySelector('.exec-teaching-slot'),debug=target.querySelector('.exec-debug-slot'),nextPlayer=next.querySelector('.exec-playback'),currentPlayer=player.querySelector('.exec-playback')
+ if(currentPlayer&&nextPlayer){
+  // Keep the native range in the DOM so a drag or keyboard scrub never loses its target.
+  currentPlayer.querySelector('.exec-frame-header').replaceWith(nextPlayer.querySelector('.exec-frame-header'))
+  const currentActions=currentPlayer.querySelector('.exec-controls-actions'),nextActions=nextPlayer.querySelector('.exec-controls-actions')
+  if(currentActions.innerHTML!==nextActions.innerHTML)currentActions.replaceWith(nextActions)
+  const range=currentPlayer.querySelector('#exec-step'),replacement=nextPlayer.querySelector('#exec-step')
+  range.max=replacement.max;range.value=replacement.value;range.style.cssText=replacement.style.cssText;range.setAttribute('aria-valuetext',replacement.getAttribute('aria-valuetext'))
+  currentPlayer.querySelector('.exec-scrubber small').textContent=nextPlayer.querySelector('.exec-scrubber small').textContent
+ }else if(nextPlayer)player.replaceChildren(nextPlayer);else player.replaceChildren()
+ if(nextPlayer){
+  canvas.replaceChildren(next.querySelector('.exec-canvas-column'))
+  teaching.replaceChildren(next.querySelector('.exec-teaching-column'))
+  debug.replaceChildren(next.querySelector('.exec-debug-column'))
+ }else{
+  canvas.replaceChildren(next);teaching.replaceChildren();debug.replaceChildren()
+ }
+ target.dataset.index=String(session.index);target.dataset.playing=String(!!session.playing)
  if(previewOpen&&target.querySelector('.exec-input-preview'))target.querySelector('.exec-input-preview').open=true
  if(debugOpen&&target.querySelector('.exec-debug-details'))target.querySelector('.exec-debug-details').open=true
  const nextViewport=target.querySelector('.viz-viewport');if(scroll&&nextViewport){nextViewport.scrollLeft=scroll.x;nextViewport.scrollTop=scroll.y}
  mountVisualLab(target.querySelector('.visual-lab'),session,code,before,renderLiveFrame)
+ if(motionAllowed()&&document.documentElement.dataset.motion!=='calm'){
+  const newTutor=target.querySelector('.exec-tutor')
+  if(newTutor&&oldTutor!==newTutor.textContent){
+   const direction=session.index<oldIndex?-1:1,duration=Math.max(110,Math.round(240/Math.max(1,session.speed||1)))
+   ;[...newTutor.children].slice(1,5).forEach((el,i)=>el.animate([{opacity:.48,transform:'translateY('+direction*6+'px)'},{opacity:1,transform:'none'}],{duration,delay:i*18,easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'}))
+  }
+  if(Number.isFinite(oldIndex)&&oldIndex!==session.index)target.querySelector('.exec-step-count')?.animate([{opacity:.5,transform:'translateY('+(session.index<oldIndex?-4:4)+'px)'},{opacity:1,transform:'none'}],{duration:170,easing:'ease-out'})
+ }
  if(keyboardFocus){const controls=[...target.querySelectorAll('[data-a],[data-viz-node],[data-viz-cell]')];controls.find(el=>key&&el.dataset.a===key||nodeKey&&el.dataset.vizNode===nodeKey||cellKey&&el.dataset.vizCell===cellKey)?.focus({preventScroll:true})}
 }
 async function openExecution(){
@@ -193,14 +221,14 @@ async function openExecution(){
  const guide=guideFor(problem);liveExecution={id:problem,meta,context:{id:problem,profile:guide.profile,why:guide.why},raw:JSON.stringify(meta.input),index:0,running:false,result:null,speed:1};noteHelp(2)
  popup('Live C++ visualiser',traceDialogView(liveExecution,meta,esc,btn));renderLiveFrame();return executeCustom()
 }
-async function executeCustom(){
+async function executeCustom(returnToPlayback=false){
  const session=liveExecution;if(!session||session.running)return
  stopTracePlayback();const error=$('#exec-error');error.textContent='';session.raw=$('#exec-input').value
  let input;try{input=validateTraceInput(session.raw,session.meta)}catch(e){error.textContent=e.message;return}
  session.input=input;session.running=true;session.result=null;session.index=0;session.vizSelected=null;session.vizLane=null;session.vizOffsets={};session.vizZoom=1;session.predictionOpen=false;session.predictionResult=null;renderLiveFrame()
  try{const result=await runTrace(session.id,input);if(liveExecution!==session||!modal.open)return;session.result=result}
  catch(e){if(liveExecution===session&&modal.open)error.textContent=e.message}
- finally{if(liveExecution===session){session.running=false;renderLiveFrame()}}
+ finally{if(liveExecution===session){session.running=false;renderLiveFrame();if(returnToPlayback&&session.result&&matchMedia('(max-width:760px)').matches){$('#exec-step')?.focus({preventScroll:true});$('.exec-playback-slot')?.scrollIntoView({block:'start',behavior:motionAllowed()?'smooth':'auto'})}}}
 }
 function setExecutionStep(value,prediction=null){const session=liveExecution;if(!session?.result)return;session.index=Math.max(0,Math.min(session.result.frames.length,value));session.predictionOpen=false;session.predictionText='';session.predictionResult=prediction;renderLiveFrame()}
 function toggleExecutionPlay(){const session=liveExecution;if(!session?.result)return;if(session.playing){stopTracePlayback();return renderLiveFrame()}if(session.index===session.result.frames.length)session.index=0;session.playing=true;session.predictionOpen=false;renderLiveFrame();traceClock=setInterval(()=>{if(liveExecution!==session||!modal.open){stopTracePlayback();return}if(session.index>=session.result.frames.length-1){stopTracePlayback();setExecutionStep(session.result.frames.length)}else setExecutionStep(session.index+1)},800/(session.speed||1))}
@@ -281,7 +309,7 @@ function walkthrough(){
  return '<div class="stage walkthrough"><div class="between"><small>WORKED EXAMPLE</small><span>'+esc(title)+'</span></div><div class="walkbody"><div class="statebox">'+(step>0?'<div class="exampleinput">'+esc(set)+'</div>':'')+(row&&step===0?'<div class="examplevalues">'+row+'</div>':'')+'<div class="casecopy"><small>'+esc(s.label.toUpperCase())+'</small><p>'+esc(s.text)+'</p></div></div></div>'+controls(steps)+'</div><div class="explain"><h2>'+(atEnd?'Try a follow-up':'Before moving on')+'</h2><p>'+esc(atEnd?L[id][7]:(step===0?L[id][2]:'Can you predict the next state? Compare it with the next step.'))+'</p>'+dryRunActions()+btn('reset','Replay from start','RotateCcw','under')+btn('tab:Lesson','Read explanation','BookOpen','under')+'</div>'
 }
 function controls(steps){
- return '<div class="controls">'+ib('prev','SkipBack','Previous step')+ib('play',playing?'Pause':'Play',playing?'Pause':'Play')+ib('next','SkipForward','Next step')+'<input aria-label="Trace step" type="range" min="0" max="'+(steps.length-1)+'" value="'+step+'" id="step" style="--pct:'+100*step/Math.max(1,steps.length-1)+'%"><span>Step '+(step+1)+' / '+steps.length+'</span>'+btn('speed',speed+'×','','speed')+'</div>'
+ return '<div class="controls">'+ib('prev','SkipBack','Previous step')+ib('play',playing?'Pause':'Play',playing?'Pause':'Play')+ib('next','SkipForward','Next step')+'<input aria-label="Trace step" type="range" min="0" max="'+(steps.length-1)+'" value="'+step+'" id="step" aria-valuetext="Step '+(step+1)+' of '+steps.length+'" style="--pct:'+100*step/Math.max(1,steps.length-1)+'%"><span class="step-count">Step '+(step+1)+' / '+steps.length+'</span>'+btn('speed',speed+'×','','speed')+'</div>'
 }
 function hilite(code){
  return code.split(/(\/\/[^\n]*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b(?:while|return|int|bool|char|auto|double|class|struct|public|private|long|void|unsigned|false|true|break|continue|for|if|else|const|static|using|typename|nullptr|new|delete|vector|string|unordered_map|unordered_set|map|pair|set|list|queue|stack|priority_queue|size_t|\d+)\b)/g).map((s,i)=>i%2?'<span class="tok'+(s.startsWith('//')?'comment':/^['"\d]/.test(s)?'val':'kw')+'">'+esc(s)+'</span>':esc(s)).join('')
@@ -289,26 +317,42 @@ function hilite(code){
 function stage(){
 if(!examples[id])return walkthrough()
 let {a,steps,title,k}=model(),v=steps[step]||steps[0];a=v.a||a
-return '<div class="stage"><div class="between"><small>'+title.toUpperCase()+'</small><span>'+(param()?esc(extraExamples[id]?extraExamples[id][4]:'k')+' = '+k:'LC '+id)+'</span></div><div class="arraywrap"><div class="tiles" style="--count:'+a.length+';--length:'+Math.max(2,...a.map(x=>String(x).length))+'">'+a.map((x,i)=>'<div class="tile '+(i>=v.l&&i<=v.r?'lit':'')+'">'+esc(x)+'<small>'+i+'</small></div>').join('')+'<div class="bracket" style="opacity:'+(v.l===-1?0:1)+';left:'+100*v.l/a.length+'%;width:'+100*(v.r-v.l+1)/a.length+'%"></div></div><div class="equation">'+esc(v.stats)+'</div></div><div class="controls">'+ib('prev','SkipBack','Previous step')+ib('play',playing?'Pause':'Play',playing?'Pause':'Play')+ib('next','SkipForward','Next step')+'<input aria-label="Trace step" type="range" min="0" max="'+(steps.length-1)+'" value="'+step+'" id="step" style="--pct:'+100*step/Math.max(1,steps.length-1)+'%"><span>Step '+(step+1)+' / '+steps.length+'</span>'+btn('speed',speed+'×','','speed')+'</div></div><div class="explain"><h2>What changed?</h2><p>'+esc(v.text)+'</p>'+dryRunActions()+btn('input','Try another input','','under')+btn('reset','Reset','','under')+'</div>'
+return '<div class="stage"><div class="between"><small>'+title.toUpperCase()+'</small><span>'+(param()?esc(extraExamples[id]?extraExamples[id][4]:'k')+' = '+k:'LC '+id)+'</span></div><div class="arraywrap"><div class="tiles" style="--count:'+a.length+';--length:'+Math.max(2,...a.map(x=>String(x).length))+'">'+a.map((x,i)=>'<div class="tile '+(i>=v.l&&i<=v.r?'lit':'')+'">'+esc(x)+'<small>'+i+'</small></div>').join('')+'<div class="bracket" style="opacity:'+(v.l===-1?0:1)+';left:'+100*v.l/a.length+'%;width:'+100*(v.r-v.l+1)/a.length+'%"></div></div><div class="equation">'+esc(v.stats)+'</div></div>'+controls(steps)+ '</div><div class="explain"><span class="step-explanation-label">'+esc(v.label)+'</span><h2>What changed?</h2><p>'+esc(v.text)+'</p>'+dryRunActions()+btn('input','Try another input','','under')+btn('reset','Reset','','under')+'</div>'
 }
-function timeline(){return '<h3>Step notes</h3><div class="steps">'+model().steps.map((s,i)=>'<button data-a="step:'+i+'" class="'+(step===i?'chosen':'')+'"><span>'+String(i+1).padStart(2,'0')+'</span>'+esc(s.label)+'</button>').join('')+'</div>'}
+function timeline(){
+ const steps=model().steps
+ return '<div class="step-notes-head"><h3>Step notes</h3><small>'+ (step+1) +' / '+steps.length+'</small></div><div class="step-notes-progress"><i style="--step-fill:'+100*(step+1)/steps.length+'%"></i></div><div class="steps">'+steps.map((s,i)=>'<button type="button" data-a="step:'+i+'" '+(step===i?'aria-current="step"':'')+' class="'+(step===i?'chosen':i<step?'passed':'')+'"><span>'+String(i+1).padStart(2,'0')+'</span><strong>'+esc(s.label)+'</strong></button>').join('')+'</div>'
+}
 function lesson(){
  const q=L[id]
- if(tab==='Visualise')return '<div class="exec-launch"><div><strong>Run the real C++ solution</strong><p>Change the input and inspect computed output and execution states.</p></div>'+btn('execOpen','Live visualiser','Play','primary')+'</div>'+stage()
- if(tab==='Notes')return '<div class="reading"><h2>Private notebook</h2><p>Only you can read these notes.</p><textarea id="note" rows="9" placeholder="What helped you spot this pattern?">'+esc(drafts[id]??S.notes[id])+'</textarea>'+btn('note','Save notes','Check','primary')+'</div>'
+ if(tab==='Visualise')return '<div class="exec-launch"><span class="exec-launch-icon">'+ic('MonitorPlay',25)+'</span><div><strong>Live C++ visualiser</strong><p>Run any valid custom input and follow the actual data, source and reasoning.</p></div>'+btn('execOpen','Open visualiser','Play','primary')+'</div>'+stage()
+ if(tab==='Notes')return '<div class="reading notebook-panel"><div class="notebook-head"><h2>Private notebook</h2><span>'+ic('LockKeyhole',15)+' Encrypted on your device</span></div><p>Only you can read these notes.</p><textarea id="note" rows="9" placeholder="What helped you spot this pattern?">'+esc(drafts[id]??S.notes[id])+'</textarea>'+btn('note','Save notes','Check','primary')+'</div>'
  if(!q)return '<div class="reading"><h2>Your task</h2><p>Try the problem on LeetCode. You can time and log the attempt here.</p>'+lc(id)+'</div>'
  const guide=guideFor(id),session=coachSession(),shared={question:q,guide,esc,btn,ic}
- if(tab==='Practice')return '<article class="coach-page"><div class="coach-intro"><span class="coach-eyebrow">INDEPENDENT PRACTICE</span><h2>Your task</h2><p>'+esc(q[0])+'</p><p class="muted">Read the full constraints on LeetCode and sketch an approach before opening help.</p><div class="coach-actions">'+lc(id)+btn('tab:Hints','Get progressive hints','Lightbulb','btn')+btn('tab:Recall','Test pattern recognition','Lightbulb','btn')+'</div></div><h3>Attempt history</h3>'+history(id)+'</article>'
+ if(tab==='Practice')return '<article class="coach-page practice-page"><div class="coach-intro"><span class="coach-eyebrow">INDEPENDENT PRACTICE</span><h2>Your task</h2><p>'+esc(q[0])+'</p><p class="muted">Read the full constraints on LeetCode and sketch an approach before opening help.</p><div class="coach-actions">'+lc(id)+btn('tab:Hints','Get progressive hints','Lightbulb','btn')+btn('tab:Recall','Test pattern recognition','Lightbulb','btn')+'</div></div><section class="attempt-history"><div class="between"><h3>Attempt history</h3>'+ic('History',18)+'</div>'+history(id)+'</section></article>'
  if(tab==='Hints')return hintsView({...shared,depth:hintDepth(),showHinglish:!!session.hinglish})
  if(tab==='C++')return solutionView({...shared,selected:session.line,hilite})
  if(tab==='Recall')return recallView({...shared,selected:session.choice,followupOpen:!!session.followup})
  requestTraceSamples();return explanationView({...shared,related:coachRelated(q),concrete:workedExecutionView(traceSamples[id],q,esc,btn)})
 }
 function history(i,r=S.records){return (r[i]||[]).slice().reverse().map(a=>'<div class="entry">'+status(a)+' <small>'+when(a.time)+'</small><p>'+esc(a.approach)+'</p>'+(a.cpp?'<details><summary>View code</summary><pre>'+esc(a.cpp)+'</pre></details>':'')+'</div>').join('')||'<p class="muted">No attempts yet.</p>'}
+const deskTabIcons={Practice:'Target',Hints:'Lightbulb',Visualise:'MonitorPlay',Lesson:'BookOpen','C++':'Code',Recall:'BrainCircuit',Notes:'NotebookPen'}
+const timerButton=(klass='time')=>'<button type="button" data-a="clock" title="Start or pause your timer" aria-label="Start or pause your timer" class="'+klass+'">'+ic(clock.start?'Pause':'Play',20)+'<span data-clock></span></button>'
+function updateTimerButtons(running){
+ for(const button of document.querySelectorAll('[data-a="clock"]'))button.innerHTML=ic(running?'Pause':'Play',20)+'<span data-clock>'+fmt(elapsed())+'</span>'
+ for(const state of document.querySelectorAll('.session-state'))state.textContent=running?'Running':'Paused'
+ tick()
+}
 function desk(){
-if(currentPractice())return practiceDesk()
-let q=rows[id],tabs=L[id]?['Practice','Hints','Visualise','Lesson','C++','Recall','Notes']:['Practice','Notes']
-shell('<main class="desk"><div class="desk-heading"><div class="desk-context"><span>'+ic('BookOpen',15)+' Problem #'+id+'</span>'+(tab==='Recall'?'':'<span>'+esc(topics[id])+'</span>')+'</div><div class="headline"><h1>'+esc(q[3])+'</h1>'+lc(id)+'</div></div><section class="desk-workspace"><div class="tabs">'+tabs.map(t=>btn('tab:'+t,t+(tab===t?'<i class="tab-indicator" aria-hidden="true"></i>':''),'',tab===t?'active':'')).join('')+'</div><section id="lesson">'+lesson()+'</section></section></main><aside class="desk-sidebar"><section class="side-card session-card"><div class="card-heading"><h2>Study session</h2><span class="session-state">'+(clock.start?'Running':'Ready')+'</span></div><div class="session-timer"><button data-a="clock" title="Start or pause your timer" class="time">'+ic(clock.start?'Pause':'Play',20)+'<span data-clock></span></button><small>Time on this question</small></div><div class="actions">'+btn('log','Log attempt','Check','primary')+btn('compare','Compare',peer&&latest(id)?'Users':'LockKeyhole')+'</div>'+(hasSolved(S.records[id])?btn('cold:'+id,'Cold re-solve','RotateCcw','btn'):'')+'</section><section class="side-card partner-card"><div class="card-heading"><h2>Study partners</h2>'+ic('Users',18)+'</div>'+pair()+'</section><section id="steps" class="side-card steps-card">'+(tab==='Visualise'?timeline():queue(D.days[day-1][2]))+'</section><div class="bottom">'+btn('today','Today’s questions','ListChecks')+'</div></aside>')
+ if(currentPractice())return practiceDesk()
+ const q=rows[id],tabs=L[id]?['Practice','Hints','Visualise','Lesson','C++','Recall','Notes']:['Practice','Notes'],selected=tabs.indexOf(tab)
+ const state=latest(id),statusText=state?state.result==='Stuck'?'Needs review':state.result==='Old'?'Previously solved':'Solved':'New problem'
+ const tabbar='<div class="tabs" role="tablist" aria-label="Study modes">'+tabs.map((t,index)=>'<button type="button" class="desk-tab '+(tab===t?'active':'')+'" id="desk-tab-'+index+'" role="tab" data-a="tab:'+t+'" aria-controls="lesson" aria-selected="'+(tab===t)+'" tabindex="'+(tab===t?0:-1)+'">'+(tab===t?'<i class="tab-indicator" aria-hidden="true"></i>':'')+ic(deskTabIcons[t],16)+'<span>'+t+'</span></button>').join('')+'</div>'
+ const summary='<div class="desk-context"><span>'+ic('BookOpen',15)+' Problem #'+id+'</span>'+(tab==='Recall'?'':'<span>'+esc(topics[id])+'</span>')+'<span class="desk-problem-status '+(state&&state.result!=='Stuck'?'complete':'')+'">'+ic(state&&state.result!=='Stuck'?'CircleCheck':state?'RotateCcw':'Circle',13)+statusText+'</span></div>'
+ const session='<section class="side-card session-card"><div class="card-heading"><h2>Study session</h2><span class="session-state">'+(clock.start?'Running':clock.ms?'Paused':'Ready')+'</span></div><div class="session-timer">'+timerButton()+'<small>Time on this question</small></div><div class="actions">'+btn('log','Log attempt','Check','primary')+btn('compare','Compare',peer&&latest(id)?'Users':'LockKeyhole')+'</div>'+(hasSolved(S.records[id])?btn('cold:'+id,'Cold re-solve','RotateCcw','btn'):'')+'</section>'
+ const partners='<section class="side-card partner-card"><div class="card-heading"><h2>Study partners</h2>'+ic('Users',18)+'</div>'+pair()+'</section>'
+ const outline=tab==='Visualise'?timeline():tab==='Lesson'?lessonOutlineView():queue(D.days[day-1][2])
+ shell('<main class="desk" data-desk-tab="'+tab+'" data-problem="'+id+'"><div class="desk-heading">'+summary+'<div class="headline"><h1>'+esc(q[3])+'</h1>'+lc(id)+'</div><div class="desk-mobile-session"><div><small>Study timer</small>'+timerButton('time desk-mini-time')+'</div>'+btn('log','Log attempt','Check','primary')+'</div></div><section class="desk-workspace">'+tabbar+'<section id="lesson" role="tabpanel" aria-labelledby="desk-tab-'+selected+'">'+lesson()+'</section></section></main><aside class="desk-sidebar">'+session+'<section id="steps" class="side-card steps-card">'+outline+'</section>'+partners+'<div class="bottom">'+btn('today','Today’s questions','ListChecks')+'</div></aside>')
 }
 function practiceDesk(){
  const p=currentPractice(),problem=p.ids[p.index],lesson=L[problem],mixed=p.mode==='mixed'
@@ -337,8 +381,12 @@ function advancePractice(message){
  delete S.practice;practiceOpen=false;queueSave(message||'Practice complete');return goto(p.mode==='mixed'?'today':'review')
 }
 const queue=ids=>'<h3>Today’s core</h3>'+ids.map(i=>btn('q:'+i,esc(rows[i][3]),done(i)?'CircleCheck':'Circle','queue')).join('')
-function table(ids){
-return '<div class="table"><div class="tr th"><span>Problem</span><span>You</span><span>'+esc(peer?.name||'Partner')+'</span></div>'+ids.map(i=>'<button class="tr" data-a="q:'+i+'"><span><small>'+i+'</small>'+esc(rows[i][3])+'</span>'+status(latest(i))+(peer?status(latest(i,peer.records)):'<span class="muted">—</span>')+'</button>').join('')+'</div>'
+function table(ids,details=false){
+ const heading='<div class="tr th"><span>Problem</span><span>You</span><span>'+esc(peer?.name||'Partner')+'</span></div>'
+ return '<div class="table '+(details?'bank-table':'')+'">'+heading+ids.map(i=>{
+  const row=rows[i],problem=details?'<span class="bank-question"><span class="bank-number">#'+i+'</span><span class="bank-question-copy"><strong>'+esc(row[3])+'</strong><small>'+esc(L[i]?.[9]||topics[i])+' · '+esc(row[1])+'</small></span></span>':'<span><small>'+i+'</small>'+esc(row[3])+'</span>'
+  return '<button class="tr" data-a="q:'+i+'">'+problem+status(latest(i))+(peer?status(latest(i,peer.records)):'<span class="muted">—</span>')+'</button>'
+ }).join('')+'</div>'
 }
 function all(day){return D.days[day-1].slice(2,4).flat()}
 const title=(label,t,extra='')=>'<div class="eyebrow">'+label+'</div><div class="headline"><h1>'+esc(t)+'</h1>'+extra+'</div>'
@@ -373,7 +421,7 @@ const rehearsals=[
 ['Uber',[542,1631,2258,1489,91,639],[11,12,13],'Explain how to calculate hazard arrival times, check a candidate delay and find the latest safe departure. What changes if a tie at the destination is safe?']
 ]
 function library(){
-return title('Study library','Patterns & interviews')+'<p>Pick a pattern to practise its decision rule, or rehearse one of your target companies.</p><div class="switches">'+btn('patterns','Patterns','Layers',mode==='patterns'?'primary':'btn')+btn('companies','Companies','Users',mode==='companies'?'primary':'btn')+'</div><div class="library-grid">'+(mode==='patterns'?families.map(([name,cue,rule,ex,test,ids])=>'<details class="block library-block"><summary><span class="library-summary">'+ic('Layers',20)+'<span><strong>'+esc(name)+'</strong><small>'+esc(cue)+'</small></span></span><b class="library-count">'+ids.length+' problems</b></summary><div class="chapter"><h3>When it fits</h3><p>'+cue+'</p><h3>How to reason</h3><p>'+rule+'</p><blockquote>'+ex+'</blockquote><h3>Test yourself</h3><p>'+test+'</p>'+table(ids)+'</div></details>').join(''):'<p>These are practice adaptations of candidate reports from different years and campuses. They do not predict a recruiting round.</p>'+rehearsals.map(([name,ids,refs,task])=>'<details class="block"><summary>'+name+'</summary><div class="chapter"><h3>Rehearsal</h3><p>'+task+'</p>'+table(ids)+'<h3>Reported interviews</h3>'+refs.map(r=>'<p><a target="_blank" rel="noopener" href="'+esc(D.refs[r][1])+'">'+esc(D.refs[r][0])+'</a></p>').join('')+'</div></details>').join(''))+'</div>'
+return title('Study library','Patterns & interviews')+'<p>Pick a pattern to practise its decision rule, or rehearse one of your target companies.</p><div class="switches">'+btn('patterns','Patterns','Layers',mode==='patterns'?'primary':'btn')+btn('companies','Companies','Users',mode==='companies'?'primary':'btn')+'</div><div class="library-grid">'+(mode==='patterns'?families.map(([name,cue,rule,ex,test,ids])=>'<details class="block library-block"><summary><span class="library-summary">'+ic('Layers',20)+'<span><strong>'+esc(name)+'</strong><small>'+esc(cue)+'</small></span></span><span class="library-progress" aria-label="'+ids.filter(done).length+' of '+ids.length+' problems completed" title="Completed questions"><b class="library-count">'+ids.filter(done).length+' / '+ids.length+'</b><i><em style="--phase-fill:'+Math.round(100*ids.filter(done).length/Math.max(1,ids.length))+'%"></em></i></span></summary><div class="chapter"><h3>When it fits</h3><p>'+cue+'</p><h3>How to reason</h3><p>'+rule+'</p><blockquote>'+ex+'</blockquote><h3>Test yourself</h3><p>'+test+'</p>'+table(ids)+'</div></details>').join(''):'<p>These are practice adaptations of candidate reports from different years and campuses. They do not predict a recruiting round.</p>'+rehearsals.map(([name,ids,refs,task])=>'<details class="block"><summary>'+name+'</summary><div class="chapter"><h3>Rehearsal</h3><p>'+task+'</p>'+table(ids)+'<h3>Reported interviews</h3>'+refs.map(r=>'<p><a target="_blank" rel="noopener" href="'+esc(D.refs[r][1])+'">'+esc(D.refs[r][0])+'</a></p>').join('')+'</div></details>').join(''))+'</div>'
 }
 let mode='patterns'
 
@@ -404,14 +452,14 @@ function statSummary(){
  const entries=Object.entries(S.records)
  let fresh=entries.filter(([i,v])=>rows[i]?.[1]!=='Review'&&!v.some(a=>a.result==='Old')&&v.some(a=>['Solo','Helped'].includes(a.result))).length
  let all=entries.flatMap(([i,v])=>v),uniqueDays=new Set(all.map(a=>new Date(a.time).toDateString()))
- const card=(label,v)=>'<div><small>'+label+'</small><strong>'+v+'</strong></div>'
- return '<div class="summary">'+card('New solves',fresh)+card('Total with baseline',fresh+(S.baseline||0))+card('Solo attempts',all.filter(a=>a.result==='Solo').length)+card('Active days',uniqueDays.size)+'</div><p class="muted">Set your starting LeetCode count in Settings. Earlier solves and review rows are excluded from new solves. Counts use your own logs.</p>'
+ const card=(label,v,icon,key)=>'<div><span class="insight-icon">'+ic(icon,19)+'</span><small>'+label+'</small><strong data-roll="insight-'+key+'">'+v+'</strong></div>'
+ return '<div class="summary">'+card('New solves',fresh,'CircleCheck','new')+card('Total with baseline',fresh+(S.baseline||0),'TrendingUp','total')+card('Solo attempts',all.filter(a=>a.result==='Solo').length,'Target','solo')+card('Active days',uniqueDays.size,'CalendarDays','days')+'</div><p class="muted">Set your starting LeetCode count in Settings. Earlier solves and review rows are excluded from new solves. Counts use your own logs.</p>'
 }
 function profile(){
  const account='<section class="settings-account"><h3>Profile & data</h3><div class="settings-block">'+field('Display name','<input id="name" value="'+esc(U.name)+'" maxlength="26">')+field('Starting LeetCode count','<input type="number" min="0" max="10000" id="baseCount" value="'+(S.baseline??0)+'">')+btn('rename','Save profile','Check','primary')+'</div><div class="settings-block"><h4>Progress backup</h4><p>Export your private notes and code, or restore a progress backup.</p>'+btn('export','Export JSON','Download')+field('Restore a progress backup','<input id="backup" type="file" accept=".json,application/json">')+btn('restore','Import selected file','History')+'<p class="muted">Restoring replaces your study data after confirmation.</p></div><div class="settings-block"><h4>Account security</h4><p>Replace your recovery code and sign out other devices if it may have been exposed.</p>'+btn('rotateRecovery','Replace recovery code','LockKeyhole')+'<button type="button" class="btn" id="logout">Sign out</button></div></section>'
  popup('Settings','<div class="settings-layout">'+window.TandemTheme.picker()+account+'</div>')
 }
-const context=()=>({S,peer,U,D,L,rows,topics,me,esc,btn,offset:recapOffset})
+const context=()=>({S,peer,U,D,L,rows,topics,me,esc,btn,ic,offset:recapOffset})
 function makePlan(){return {...adaptivePlan({records:S.records,bank:D.bank,topics,core:D.days[day-1][2],target:S.studyTarget||5}),day}}
 function currentPlan(){const p=S.plan;return p?.date===localDay()&&p.day===day&&p.target===(S.studyTarget||5)&&Array.isArray(p.items)&&p.items.every(item=>rows[item.id])?p:makePlan()}
 function ensurePlan(){const p=currentPlan();if(p!==S.plan){S.plan=p;queueSave('')}}
@@ -480,14 +528,28 @@ if(page==='library')return library()
 if(page==='journal')return journalView({...context(),mode:journalMode})
 let [n,t,core,extra,tip]=D.days[day-1]
 if(page==='today')return todayDashboard()
-if(page==='map')return title('90-day study plan','Roadmap',btn('today','Current day','CalendarDays'))+D.groups.map(([a,b,name])=>'<details class="block" '+(day>=a&&day<=b?'open':'')+'><summary><small>'+String(a).padStart(2,'0')+' – '+b+'</small>'+name+'</summary>'+D.days.slice(a-1,b).map(([j,x,c])=>'<button data-a="day:'+j+'" class="maprow '+(day===j?'selected':'')+'"><small>Day '+j+'</small><span class="map-day-title">'+esc(x)+'</span><span class="map-day-progress"><b>'+c.filter(done).length+' / '+c.length+'</b><i><em style="--day-progress:'+Math.round(c.filter(done).length/Math.max(1,c.length)*100)+'%"></em></i></span></button>').join('')+'</details>').join('')
-if(page==='bank')return title('515 questions','Problem bank')+'<div class="tools"><input type="search" id="find" aria-label="Search problems" placeholder="Find by title, LC number or pattern" value="'+esc(search)+'"><select id="filter" aria-label="Filter problems">'+['All','Core','Stretch','Swap','Review','With lesson','Unsolved'].map(x=>'<option '+(x===filter?'selected':'')+'>'+x+'</option>').join('')+'</select></div><div id="results">'+results()+'</div>'
+if(page==='map'){
+ const assigned=D.days.flatMap(d=>d[2]),finished=assigned.filter(done).length,progress=Math.round(1000*finished/Math.max(1,assigned.length))/10
+ return title('90-day study plan','Roadmap',btn('today','Current day','CalendarDays'))+
+ '<section class="roadmap-overview"><div class="roadmap-overview-icon">'+ic('Map',27)+'</div><div><small>Current day</small><strong>Day '+day+' <em>of 90</em></strong><p>'+esc(t)+'</p></div><div class="roadmap-overview-progress"><div><span>Core assignments completed</span><b>'+finished+' / '+assigned.length+'</b></div><i><em style="--phase-fill:'+progress+'%"></em></i></div></section>'+
+ D.groups.map(([a,b,name])=>{
+  const dates=D.days.slice(a-1,b),ids=dates.flatMap(d=>d[2]),complete=ids.filter(done).length,phase=Math.round(complete*100/Math.max(1,ids.length)),current=day>=a&&day<=b
+  return '<details class="block roadmap-phase '+(current?'current-phase':'')+'" '+(current?'open':'')+'><summary><span class="phase-copy"><small>Days '+String(a).padStart(2,'0')+' – '+b+'</small><strong>'+esc(name)+'</strong></span><span class="phase-summary-progress"><b>'+complete+' / '+ids.length+'</b><i><em style="--phase-fill:'+phase+'%"></em></i></span></summary>'+dates.map(([j,x,c])=>'<button data-a="day:'+j+'" class="maprow '+(day===j?'selected':'')+'"><small>Day '+j+'</small><span class="map-day-title">'+esc(x)+(day===j?'<span class="phase-current-label">Current</span>':'')+'</span><span class="map-day-progress"><b>'+c.filter(done).length+' / '+c.length+'</b><i><em style="--day-progress:'+Math.round(c.filter(done).length/Math.max(1,c.length)*100)+'%"></em></i></span></button>').join('')+'</details>'
+ }).join('')
+}
+if(page==='bank')return title('515 questions','Problem bank')+'<div class="tools bank-tools"><label class="bank-search-field">'+ic('Search',18)+'<input type="search" id="find" aria-label="Search problems" placeholder="Find by title, LC number or pattern" value="'+esc(search)+'"></label><label class="bank-filter-field">'+ic('SlidersHorizontal',17)+'<select id="filter" aria-label="Filter problems">'+['All','Core','Stretch','Swap','Review','With lesson','Unsolved'].map(x=>'<option '+(x===filter?'selected':'')+'>'+x+'</option>').join('')+'</select></label></div><div id="results">'+results()+'</div>'
 if(page==='review')return '<div class="study-page-head"><div><small>SPACED REPETITION</small><h1>Review schedule</h1><p>Intervals adapt to your confidence, results and previous attempts.</p></div>'+((S.practice?.mode==='cold'||coldCandidates(S.records,D.bank).length)?btn('cold',S.practice?.mode==='cold'?'Resume cold re-solve':'Cold re-solve','RotateCcw','primary'):'')+'</div>'+reviewView(context())
-if(page==='mock')return title('17 timed pairs','Blind mocks')+'<p>Use fresh questions. Give each solution one point each for approach, correct code, speed, testing and complexity.</p><div class="mock-grid">'+D.days.filter(d=>d[2].length===2).map(([j,t,c,e,f])=>'<div class="mock"><b>Day '+j+'</b><div>'+c.map(i=>'<a href="'+link(i)+'" target="_blank" rel="noopener">#'+i+' '+ic('ExternalLink',14)+'</a>').join('')+'</div><small>'+(parseInt(f)||70)+' min</small><span>'+esc(S.mocks[j]?.score??'—')+' / 10</span>'+btn('mock:'+j,S.mocks[j]?.start?'Resume':'Open','Timer')+'</div>').join('')+'</div>'
-if(page==='room')return '<div class="study-page-head together-head"><div><small>PRIVATE STUDY SPACE</small><h1>Together</h1><div class="together-people">'+avatar(me())+(peer?avatar(peer.name,'second'):'')+'<span>'+(peer?esc(me())+' & '+esc(peer.name)+' · '+(peer.online?'Partner online':'Partner offline'):'Your private workspace')+'</span></div></div>'+btn('invite',peer?'Manage room':'Invite partner','Users','primary')+'</div>'+activityView(context())+teamView(context())+'<div class="study-two-col">'+recapView(context())+weaknessView({...context(),shared:true})+'</div><section class="study-section"><h2>Today · Day '+day+'</h2>'+table(all(day))+'</section>'+(peer?'<section class="study-section"><h2>Discussion</h2><div class="tools"><input id="message" placeholder="Ask a question or share a tip" maxlength="500">'+btn('send','Send','Send','primary')+'</div>'+[...S.chat.filter(m=>m.room===U.room).map(m=>({...m,n:me()})),...peer.chat.map(m=>({...m,n:peer.name}))].sort((a,b)=>b.t-a.t).map(m=>'<div class="entry"><b>'+esc(m.n)+'</b> <small>'+when(m.t)+'</small><p>'+esc(m.text)+'</p></div>').join('')+'</section>':'')+'<section class="study-section"><h2>Recent activity</h2>'+loglist()+'</section>'
+if(page==='mock'){
+ const mocks=D.days.filter(d=>d[2].length===2)
+ return title('17 timed pairs','Blind mocks')+'<p>Use fresh questions. Give each solution one point each for approach, correct code, speed, testing and complexity.</p><div class="mock-grid">'+mocks.map(([j,t,c,e,f])=>{
+  const attempt=S.mocks[j],scored=Number.isFinite(attempt?.score),running=!!attempt?.start
+  return '<article class="mock mock-panel"><div class="mock-card-title"><span class="mock-icon">'+ic('Timer',21)+'</span><div><strong>Day '+j+'</strong><small>'+ (running?'In progress':scored?'Scored':'Ready to start') +'</small></div><span class="mock-duration">'+(parseInt(f)||70)+' min</span></div><div class="mock-problems">'+c.map(i=>'<a href="'+link(i)+'" target="_blank" rel="noopener">#'+i+' '+ic('ExternalLink',14)+'</a>').join('')+'</div><div class="mock-card-footer"><span class="mock-score"><i style="--mock-fill:'+(scored?attempt.score*10:0)+'%"></i><b>'+esc(attempt?.score??'—')+' / 10</b></span>'+btn('mock:'+j,running?'Resume':scored?'Open score':'Open mock','Timer','btn')+'</div></article>'
+ }).join('')+'</div>'
+}
+if(page==='room')return '<div class="study-page-head together-head"><div><small>PRIVATE STUDY SPACE</small><h1>Together</h1><div class="together-people">'+avatar(me())+(peer?avatar(peer.name,'second'):'')+'<span>'+(peer?esc(me())+' & '+esc(peer.name)+' · '+(peer.online?'Partner online':'Partner offline'):'Your private workspace')+'</span></div></div>'+btn('invite',peer?'Manage room':'Invite partner','Users','primary')+'</div>'+teamView(context())+activityView(context())+'<div class="study-two-col">'+recapView(context())+weaknessView({...context(),shared:true})+'</div><section class="study-section"><h2>Today · Day '+day+'</h2>'+table(all(day))+'</section>'+(peer?'<section class="study-section"><h2>Discussion</h2><div class="tools"><input id="message" placeholder="Ask a question or share a tip" maxlength="500">'+btn('send','Send','Send','primary')+'</div>'+[...S.chat.filter(m=>m.room===U.room).map(m=>({...m,n:me()})),...peer.chat.map(m=>({...m,n:peer.name}))].sort((a,b)=>b.t-a.t).map(m=>'<div class="entry"><b>'+esc(m.n)+'</b> <small>'+when(m.t)+'</small><p>'+esc(m.text)+'</p></div>').join('')+'</section>':'')+'<section class="study-section"><h2>Recent activity</h2>'+loglist()+'</section>'
 if(page==='stats')return '<div class="study-page-head"><div><small>PERSONAL PROGRESS</small><h1>Insights</h1><p>Understand what is improving and what needs more work.</p></div>'+btn('export','Export JSON','Download')+'</div>'+statSummary()+activityView({...context(),peer:null})+'<div class="study-two-col">'+weaknessView({...context(),peer:null})+recapView({...context(),peer:null})+'</div><section class="study-section"><h2>Curriculum coverage</h2><p>'+mycount()+' questions completed · '+due().length+' due for review</p>'+D.groups.map(([a,b,g])=>{let ids=D.days.slice(a-1,b).flatMap(d=>d[2]);return '<div class="metric"><span>'+g+'</span><progress value="'+ids.filter(done).length+'" max="'+ids.length+'"></progress><b>'+ids.filter(done).length+' / '+ids.length+'</b></div>'}).join('')+'</section><section class="study-section"><h2>Striver A2Z</h2><p>Enter the item count you’ve completed on the <a href="https://takeuforward.org/prep-hub/strivers-a2z-dsa-sheet" target="_blank" rel="noopener">original sheet</a>.</p>'+D.az.map(([name,n,d,tip],j)=>'<label class="metric"><span>'+name+'<small>'+tip+'</small></span><input data-az="'+j+'" type="number" value="'+(S.az[j]||0)+'" min="0" max="'+n+'"> / '+n+'</label>').join('')+'</section>'
 }
-function results(){let ids=D.bank.filter(([d,k,i,t,p])=>([i,t,p,L[i]?.[9]].join(' ').toLowerCase().includes(search.toLowerCase()))&&(!filter||filter==='All'||k===filter||filter==='With lesson'&&L[i]||filter==='Unsolved'&&!done(i))).map(x=>x[2]);return '<div class="bank-result-meta"><strong>'+ids.length+' '+(ids.length===1?'question':'questions')+'</strong><small>'+esc(filter||'All')+'</small></div>'+(ids.length?table(ids):'<p class="bank-empty">No problems match your search.</p>')}
+function results(){let ids=D.bank.filter(([d,k,i,t,p])=>([i,t,p,L[i]?.[9]].join(' ').toLowerCase().includes(search.toLowerCase()))&&(!filter||filter==='All'||k===filter||filter==='With lesson'&&L[i]||filter==='Unsolved'&&!done(i))).map(x=>x[2]);return '<div class="bank-result-meta"><strong>'+ids.length+' '+(ids.length===1?'question':'questions')+'</strong><small>'+esc(filter||'All')+'</small></div>'+(ids.length?table(ids,true):'<p class="bank-empty">No problems match your search.</p>')}
 function render(){const heatScroll=$('.heat-scroll')?.scrollLeft;if(page==='desk')desk();else shell('<main class="wide view-'+page+(page==='today'?' dashboard':'')+'">'+pageBody()+'</main>');const heat=$('.heat-scroll');if(heat)heat.scrollLeft=heatScroll??heat.scrollWidth;const nav=$('nav'),active=nav?.querySelector('.nav.on');if(nav&&active&&matchMedia('(max-width:680px)').matches)nav.scrollLeft=Math.max(0,active.offsetLeft-nav.clientWidth/2+active.offsetWidth/2)}
 
 function stop(){clearInterval(playing);playing=null}
@@ -508,11 +570,32 @@ function goto(p,animate=true){
   transition.finished.catch(()=>{}).finally(()=>{if(activeTransition===transition){if(shared)shared.style.viewTransitionName='';activeShared=null;const heading=$('main h1');if(heading?.style.viewTransitionName==='question-title')heading.style.viewTransitionName='';activeTransition=null}})
  }else{activeTransition=null;render();window.scrollTo(0,0)}
 }
-function updateStep(i){step=i;if(!examples[id]){const stageEl=$('.stage');$('#lesson').innerHTML=lesson();$('#steps').innerHTML=timeline();return}let target=$('.stage'),old=target.querySelector('.bracket').getBoundingClientRect(),html=document.createElement('div');html.innerHTML=stage()
-for(let selector of ['.tiles','.equation','.controls','.explain'])$(selector).replaceWith(html.querySelector(selector))
-$('#steps').innerHTML=timeline()
-let el=$('.bracket'),now=el.getBoundingClientRect()
-if(now.width>0&&motionEnabled())el.animate([{transform:'translateX('+(old.x-now.x)+'px) scaleX('+old.width/now.width+')',transformOrigin:'left'},{transform:'none',transformOrigin:'left'}],{duration:280,easing:'ease-out'})
+function updateStep(i){
+ const previous=step,oldBracket=$('.stage .bracket')?.getBoundingClientRect()
+ const oldTiles=[...document.querySelectorAll('.stage .tile')].map(el=>({value:el.firstChild?.textContent,lit:el.classList.contains('lit')}))
+ step=Math.max(0,Math.min(model().steps.length-1,i))
+ const html=document.createElement('div');html.innerHTML=stage()
+ const parts=examples[id]?['.tiles','.equation','.explain']:['.walkbody','.explain']
+ for(const selector of parts)$(selector)?.replaceWith(html.querySelector(selector))
+ const controls=$('.controls'),range=controls?.querySelector('#step'),count=controls?.querySelector('.step-count'),play=controls?.querySelector('[data-a="play"]'),rate=controls?.querySelector('[data-a="speed"]')
+ if(range){range.max=model().steps.length-1;range.value=step;range.style.setProperty('--pct',100*step/Math.max(1,Number(range.max))+'%');range.setAttribute('aria-valuetext','Step '+(step+1)+' of '+model().steps.length)}
+ if(count)count.textContent='Step '+(step+1)+' / '+model().steps.length
+ if(play){const text=playing?'Pause':'Play';play.innerHTML=ic(text);play.title=text;play.setAttribute('aria-label',text)}
+ if(rate)rate.textContent=speed+'×'
+ $('#steps').innerHTML=timeline()
+ if(!motionAllowed()||previous===step)return
+ const bracket=$('.stage .bracket'),now=bracket?.getBoundingClientRect()
+ if(oldBracket&&now&&oldBracket.width>0&&now.width>0)bracket.animate([{transform:'translateX('+(oldBracket.x-now.x)+'px) scaleX('+oldBracket.width/now.width+')',transformOrigin:'left'},{transform:'none',transformOrigin:'left'}],{duration:280,easing:'cubic-bezier(.16,1,.3,1)'})
+ if(document.documentElement.dataset.motion==='calm')return
+ const direction=step<previous?-1:1
+ $('.steps button.chosen span')?.animate([{transform:'scale(.84)'},{transform:'scale(1.1)'},{transform:'none'}],{duration:250,easing:'cubic-bezier(.16,1,.3,1)'})
+ document.querySelectorAll('.stage .tile').forEach((tile,index)=>{
+  const old=oldTiles[index],value=tile.firstChild?.textContent
+  if(!old||old.value!==value||(!old.lit&&tile.classList.contains('lit')))tile.animate([{transform:'translateY(4px) scale(.93)',opacity:.55},{transform:'none',opacity:1}],{duration:240,delay:Math.min(index*16,80),easing:'cubic-bezier(.16,1,.3,1)'})
+ })
+ for(const selector of ['.stage .walkbody','.stage .equation','.explain']){
+  const el=$(selector);if(el)el.animate([{opacity:.55,transform:'translateY('+direction*5+'px)'},{opacity:1,transform:'none'}],{duration:210,easing:'cubic-bezier(.16,1,.3,1)'})
+ }
 }
 async function encryptedUpdate(vault=U.vault,state=S,name=U.name){
  const version=U.version+1
@@ -624,7 +707,7 @@ async function copy(t){const source=interactionOrigin;try{await navigator.clipbo
 let mockInt
 function showMock(j){
 let [,,c,,f]=D.days[j-1],v=S.mocks[j]||{}
-popup('Day '+j+' mock','<h2 id="remain"></h2><p>Use the two questions below. Give each one a score out of five.</p>'+c.map((i,h)=>'<div class="tools"><a href="'+link(i)+'" target="_blank" rel="noopener">Problem '+(h+1)+' · #'+i+'</a><input aria-label="Score '+(h+1)+'" type="number" id="s'+h+'" min="0" max="5" value="'+(v.scores?.[h]??'')+'"></div>').join('')+(v.start?'':btn('begin:'+j,'Start timer','Play'))+btn('finish:'+j,'Save score','Check','primary'))
+popup('Day '+j+' mock','<div class="mock-timer-card"><span>'+ic('Timer',22)+' '+(v.start?'Time remaining':'Time available')+'</span><h2 id="remain"></h2></div><p>Use the two questions below. Give each one a score out of five.</p>'+c.map((i,h)=>'<div class="tools mock-question-fields"><a href="'+link(i)+'" target="_blank" rel="noopener">Problem '+(h+1)+' · #'+i+'</a><input aria-label="Score '+(h+1)+'" type="number" id="s'+h+'" min="0" max="5" value="'+(v.scores?.[h]??'')+'"></div>').join('')+(v.start?'':btn('begin:'+j,'Start timer','Play'))+btn('finish:'+j,'Save score','Check','primary'))
 clearInterval(mockInt);function show(){if(!$('#remain'))return clearInterval(mockInt);$('#remain').textContent=fmt(Math.max(0,(parseInt(f)||70)*60-(v.start?Math.floor((Date.now()-v.start)/1000):0)))}show();mockInt=setInterval(show,1000)}
 async function act(action){
 let [a,val]=action.split(':'),j=Number(val)
@@ -679,6 +762,7 @@ if(a==='tab'){
  stop();tab=val;const level=tab==='Visualise'?2:['C++','Lesson'].includes(tab)?3:0
  clock.hintDepth??=hintDepth();if(level)hint=Math.max(hint,level);clock.hint=hint;storeClock();rememberPosition();return desk()
 }
+if(a==='lessonJump'){const section=$('#lesson-section-'+j);if(section){section.scrollIntoView({block:'start',behavior:motionAllowed()?'smooth':'auto'});section.animate?.([{boxShadow:'inset 3px 0 var(--accent)'},{boxShadow:'none'}],{duration:motionAllowed()?450:0})}return}
 if(a==='coachHint')return revealCoachHint(j)
 if(a==='hinglish'){const session=coachSession();session.hinglish=!session.hinglish;if(session.hinglish)noteHelp(2);return desk()}
 if(a==='coachChoice'){const choice=guideFor(id).choices.find(item=>item.key===val);if(!choice)return;coachSession().choice=choice.key;noteHelp(1);return desk()}
@@ -692,8 +776,9 @@ if(a==='manualAdd'){const draft=readManualDraft();if(draft&&draft.rows.length<16
 if(a==='manualReset'){manualDrafts.delete(id);return openManualTrace()}
 if(a==='manualSave')return saveManualTrace()
 if(a==='execOpen')return openExecution()
-if(a==='execRun')return executeCustom()
-if(a==='execReset'&&liveExecution){$('#exec-input').value=JSON.stringify(liveExecution.meta.input);return executeCustom()}
+if(a==='execRun')return executeCustom(true)
+if(a==='execEditInput'){const input=$('#exec-input');input?.focus({preventScroll:true});input?.scrollIntoView({block:'center',behavior:motionAllowed()?'smooth':'auto'});return}
+if(a==='execReset'&&liveExecution){$('#exec-input').value=JSON.stringify(liveExecution.meta.input);return executeCustom(true)}
 if(a==='execPrev'||a==='execNext'||a==='execEnd'){stopTracePlayback();if(liveExecution?.result)return setExecutionStep(a==='execEnd'?liveExecution.result.frames.length:liveExecution.index+(a==='execNext'?1:-1));return}
 if(a==='execPlay')return toggleExecutionPlay()
 if(a==='execSpeed'&&liveExecution?.result){const playing=liveExecution.playing;stopTracePlayback();liveExecution.speed=liveExecution.speed===.5?1:liveExecution.speed===1?2:.5;return playing?toggleExecutionPlay():renderLiveFrame()}
@@ -705,7 +790,7 @@ if(['vizZoomIn','vizZoomOut','vizReset'].includes(a)&&liveExecution){if(a==='viz
 if(a==='copycode')return copy(L[id][4])
 if(a==='note'){S.notes[id]=$('#note').value;queueSave('Private note saved');delete drafts[id];return}
 if(a==='dockPause'){pause();rememberPosition();tick();return}
-if(a==='clock'){const p=currentPractice();if(p){if(p.clock.start)stopPracticeClock(p);else p.clock.start=Date.now();queueSave('');return desk()}if(clock.start)pause();else{clock.start=Date.now();storeClock()}$('.time').innerHTML=ic(clock.start?'Pause':'Play',20)+'<span data-clock></span>';const sessionState=$('.session-state');if(sessionState)sessionState.textContent=clock.start?'Running':'Paused';tick();rememberPosition();return}
+if(a==='clock'){const p=currentPractice();if(p){if(p.clock.start)stopPracticeClock(p);else p.clock.start=Date.now();queueSave('');return desk()}if(clock.start)pause();else{clock.start=Date.now();storeClock()}updateTimerButtons(!!clock.start);rememberPosition();return}
 if(a==='play'){
 if(playing){stop();rememberPosition();return updateStep(step)}
 let n=model().steps.length;if(step>=n-1)step=0
@@ -717,7 +802,7 @@ if(a==='apply'){let input=[$('#raw').value,Number($('#k')?.value||0)];trace(id,.
 if(a==='log'){
  const p=currentPractice(),problem=p?p.ids[p.index]:id
  if(p){stopPracticeClock(p);queueSave('')}else{pause();rememberPosition()}
- stop();tick();$('.time').innerHTML=ic('Play',20)+'<span data-clock>'+fmt(elapsed())+'</span>';const sessionState=$('.session-state');if(sessionState)sessionState.textContent='Paused'
+ stop();updateTimerButtons(false)
  const options=(p?.revealed?['Helped','Stuck']:hint&&!p?['Helped','Solo','Stuck']:['Solo','Helped','Stuck']).map(result=>btn('record:'+result,result==='Solo'?'Solved solo':result==='Helped'?'Solved with help':'Stuck','','quick-result '+(result===(p?.revealed||(!p&&hint)?'Helped':'Solo')?'primary':''))).join('')
  return popup('Log attempt · #'+problem,field('Time in minutes','<input id="minutes" type="number" min="0" max="1440" step="any" value="'+(elapsed()/60).toFixed(2)+'">')+'<details class="quick-details"><summary>Add notes, confidence or code (optional)</summary>'+field('Confidence','<select id="confidence"><option value="">Automatic</option><option value="1">1 — Could not explain it</option><option value="2">2 — Needed substantial help</option><option value="3">3 — Understand the approach</option><option value="4">4 — Could solve again</option><option value="5">5 — Can explain and adapt it</option></select>')+field('Approach to share','<textarea id="approach" rows="3" placeholder="What did you try?"></textarea>')+field('C++ code (optional)','<textarea id="cpp" rows="4" maxlength="16000"></textarea>')+'<details class="private-capture"><summary>Private mistake journal (optional)</summary>'+field('Mistake type','<select id="attemptMistakeKind">'+mistakeKinds.map(k=>'<option>'+esc(k)+'</option>').join('')+'</select>')+field('What went wrong?','<textarea id="attemptMistake" rows="3" maxlength="6000"></textarea>')+field('What to remember next time','<textarea id="attemptFix" rows="2" maxlength="6000"></textarea>')+'</details><p class="muted">Your partner can read your approach and code after logging their own attempt. Confidence and journal entries stay private.</p></details><div class="quick-results">'+options+'</div>'+(!p?btn('record:Old','Previously solved','','text'):'') )
 }
@@ -791,9 +876,10 @@ if(a==='discardSync'){if(confirm('Discard the unsynced changes on this device?')
 installMotionFeedback()
 installPremiumPointer()
 installAccordionMotion()
-document.addEventListener('click',e=>{let b=e.target.closest('[data-a]');if(!b||b.disabled)return;interactionOrigin=b;b.disabled=true;act(b.dataset.a).catch(e=>{if(modal.open){modal.querySelector('.error')?.remove();modal.insertAdjacentHTML('beforeend','<p class="error">'+esc(e.message)+'</p>')}else toast(e.message)}).finally(()=>{b.disabled=false;if(interactionOrigin===b)interactionOrigin=null})})
-document.addEventListener('input',e=>{if(e.target.id==='exec-prediction'&&liveExecution){liveExecution.predictionText=e.target.value;return}if(e.target.closest('.manual-worksheet')){readManualDraft();return}if(e.target.id==='command-input'){ $('#command-results').innerHTML=commandResults(e.target.value);animateCommandResults($('#command-results'));if($('#command-0'))e.target.setAttribute('aria-activedescendant','command-0');else e.target.removeAttribute('aria-activedescendant');return}if(e.target.id==='note')drafts[id]=e.target.value;if(e.target.id==='find'||e.target.id==='filter'){search=$('#find').value;filter=$('#filter').value;animateFiltered($('#results'),()=>{$('#results').innerHTML=results()})}if(e.target.id==='step'){stop();step=Number(e.target.value);rememberPosition(false);if(!examples[id]){const t=document.createElement('div');t.innerHTML=stage();for(let s of ['.walkbody','.explain'])$(s).replaceWith(t.querySelector(s));$('#steps').innerHTML=timeline();$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play');return}$('#steps').innerHTML=timeline();let tmp=document.createElement('div');tmp.innerHTML=stage();for(let s of ['.tiles','.equation','.explain'])$(s).replaceWith(tmp.querySelector(s));$('#step').style.setProperty('--pct',step*100/(Number($('#step').max)||1)+'%');$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play')}})
-document.addEventListener('change',e=>{if(e.target.id==='viz-lane'&&liveExecution){liveExecution.vizLane=e.target.value;liveExecution.vizSelected=null;return renderLiveFrame()}if(e.target.id==='exec-step'){stopTracePlayback();setExecutionStep(Number(e.target.value));return}if(e.target.dataset.az){S.az[e.target.dataset.az]=Math.min(Number(e.target.max),Math.max(0,Math.floor(Number(e.target.value))));e.target.value=S.az[e.target.dataset.az];queueSave()}})
+document.addEventListener('click',e=>{let b=e.target.closest('[data-a]');if(!b||b.disabled)return;interactionOrigin=b;const immediate=b.matches('[role=tab]')||!!b.closest('.exec-controls,.controls,.steps');if(!immediate)b.disabled=true;act(b.dataset.a).catch(e=>{if(modal.open){modal.querySelector('.error')?.remove();modal.insertAdjacentHTML('beforeend','<p class="error">'+esc(e.message)+'</p>')}else toast(e.message)}).finally(()=>{if(!immediate)b.disabled=false;if(interactionOrigin===b)interactionOrigin=null})})
+let execScrubFrame=0
+document.addEventListener('input',e=>{if(e.target.id==='exec-step'&&liveExecution?.result){const session=liveExecution;stopTracePlayback();cancelAnimationFrame(execScrubFrame);const value=Number(e.target.value);execScrubFrame=requestAnimationFrame(()=>{if(liveExecution===session&&modal.open)setExecutionStep(value)});return}if(e.target.id==='exec-prediction'&&liveExecution){liveExecution.predictionText=e.target.value;return}if(e.target.closest('.manual-worksheet')){readManualDraft();return}if(e.target.id==='command-input'){ $('#command-results').innerHTML=commandResults(e.target.value);animateCommandResults($('#command-results'));if($('#command-0'))e.target.setAttribute('aria-activedescendant','command-0');else e.target.removeAttribute('aria-activedescendant');return}if(e.target.id==='note')drafts[id]=e.target.value;if(e.target.id==='find'||e.target.id==='filter'){search=$('#find').value;filter=$('#filter').value;animateFiltered($('#results'),()=>{$('#results').innerHTML=results()})}if(e.target.id==='step'){stop();updateStep(Number(e.target.value));rememberPosition(false)}})
+document.addEventListener('change',e=>{if(e.target.id==='viz-lane'&&liveExecution){liveExecution.vizLane=e.target.value;liveExecution.vizSelected=null;return renderLiveFrame()}if(e.target.id==='exec-step'){cancelAnimationFrame(execScrubFrame);stopTracePlayback();const value=Number(e.target.value);if(liveExecution?.index!==value)setExecutionStep(value);return}if(e.target.dataset.az){S.az[e.target.dataset.az]=Math.min(Number(e.target.max),Math.max(0,Math.floor(Number(e.target.value))));e.target.value=S.az[e.target.dataset.az];queueSave()}})
 document.addEventListener('keydown',e=>{if(liveExecution?.result&&modal.open&&!e.target.closest('input,textarea,select,button,[data-viz-node]')&&['ArrowLeft','ArrowRight',' '].includes(e.key)){e.preventDefault();if(e.key===' ')return toggleExecutionPlay();stopTracePlayback();return setExecutionStep(liveExecution.index+(e.key==='ArrowRight'?1:-1))}if(e.key==='Escape')document.body.classList.remove('focus');if((e.ctrlKey||e.metaKey)&&e.key==='k'&&!modal.open){e.preventDefault();act('command')}})
 document.addEventListener('keydown',event=>{
  if(event.target.id!=='command-input'||!['ArrowUp','ArrowDown','Enter'].includes(event.key))return
@@ -813,3 +899,11 @@ if(practiceOpen||clock.start)page='desk';else ensurePlan()
 render()
 updateSyncStatus(saveQueue.status())
 if(U.handshake&&!U.handshake.confirmed)roomDialog()
+
+document.addEventListener('keydown',event=>{
+ const current=event.target.closest('.desk .tabs [role="tab"]')
+ if(!current||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return
+ const tabs=[...current.parentElement.querySelectorAll('[role="tab"]')],index=tabs.indexOf(current)
+ const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length
+ event.preventDefault();tabs[next].focus();tabs[next].click()
+})

@@ -942,3 +942,5 @@ body:not([data-view]) {
     animation: none !important;
   }
 }
+.auth-brand { display: flex; align-items: center; gap: 10px; }
+.tandem-mark { display: block; flex: none; }

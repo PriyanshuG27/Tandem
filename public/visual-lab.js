@@ -567,10 +567,11 @@ function laneValues(v) {
 }
 
 function dataLanes(session, frame, done, code) {
-  const priorFrame=session.result?.frames?.[Math.max(0,session.index-1)]
-  const sameInvocation=frame?.[4]?.at(-1)?.[2]===priorFrame?.[4]?.at(-1)?.[2]
+  const priorFrame = session.result?.frames?.[Math.max(0, session.index - 1)]
+  const sameInvocation =
+    frame?.[4]?.at(-1)?.[2] === priorFrame?.[4]?.at(-1)?.[2]
   const current = varMap(frame),
-    previous = varMap(sameInvocation?priorFrame:null),
+    previous = varMap(sameInvocation ? priorFrame : null),
     line = sourceLine(code, frame),
     lanes = []
 
@@ -863,7 +864,9 @@ function nodeText(node, esc) {
 function graphView(model, session, esc) {
   const graph = model.graph,
     layout = layoutGraph(graph, session.vizOffsets),
-    selected = graph.nodes.some(node=>node.key===session.vizSelected)?session.vizSelected:null,
+    selected = graph.nodes.some((node) => node.key === session.vizSelected)
+      ? session.vizSelected
+      : null,
     connected = new Set([selected]),
     zoom = session.vizZoom || 1
 
@@ -906,7 +909,7 @@ function graphView(model, session, esc) {
           selected === n.key ? 'is-selected' : '',
           selected && !connected.has(n.key) ? 'is-muted' : '',
         ].join(' ')
-      return `<g class="viz-node ${cls}" data-viz-node="${esc(n.key)}" data-viz-x="${p.x}" data-viz-y="${p.y}" transform="translate(${p.x} ${p.y})" tabindex="0" role="button" aria-label="${esc('Node ' + n.label + (n.refs.length ? ', referenced by ' + n.refs.join(', ') : ''))}"><g class="viz-node-face"><circle class="viz-halo" r="28"/><circle class="viz-node-circle" r="23"/><text class="viz-value" y="4" text-anchor="middle">${nodeText(n, esc)}</text>${n.refs.length ? `<text class="viz-node-ref" y="-33" text-anchor="middle">${esc(n.refs.slice(0, 3).join(', '))}</text>` : ''}${n.status.length ? `<text class="viz-node-status" ${n.nodeId ? 'x="30" y="5" text-anchor="start"' : 'y="38" text-anchor="middle"'}>${esc(n.status.join(' · '))}</text>` : ''}</g></g>`
+      return `<g class="viz-node ${cls}" data-viz-node="${esc(n.key)}" data-viz-x="${p.x}" data-viz-y="${p.y}" transform="translate(${p.x} ${p.y})" tabindex="0" role="button" aria-pressed="${selected === n.key}" aria-label="${esc('Node ' + n.label + (n.refs.length ? ', referenced by ' + n.refs.join(', ') : '') + (n.visited ? ', visited' : ''))}"><g class="viz-node-face"><circle class="viz-halo" r="28"/><circle class="viz-node-circle" r="23"/><text class="viz-value" y="4" text-anchor="middle">${nodeText(n, esc)}</text>${n.refs.length ? `<text class="viz-node-ref" y="-33" text-anchor="middle">${esc(n.refs.slice(0, 3).join(', '))}</text>` : ''}${n.status.length ? `<text class="viz-node-status" ${n.nodeId ? 'x="30" y="5" text-anchor="start"' : 'y="38" text-anchor="middle"'}>${esc(n.status.join(' · '))}</text>` : ''}</g></g>`
     })
     .join('')
 
@@ -966,6 +969,7 @@ function dataView(model, session, esc) {
   const { values, matrix, previous, active } = lane,
     bar =
       !matrix && session.vizBars && values.every((x) => typeof x === 'number'),
+    signed = bar && values.some((value) => value < 0),
     max = Math.max(1, ...(bar ? values.map(Math.abs) : [])),
     reorder =
       !matrix && sameMultiset(values, previous) && !equal(values, previous),
@@ -983,7 +987,7 @@ function dataView(model, session, esc) {
           selected = session.vizSelected === lanedKey,
           val = display(value),
           moveKey = matrix ? key : cellKey(value, seen)
-        return `<button type="button" class="viz-cell ${ref ? 'is-active' : ''} ${changed ? 'is-changed' : ''} ${selected ? 'is-selected' : ''} ${bar ? 'viz-bar-cell' : ''}" data-viz-cell="${esc(lanedKey)}" data-viz-index="${esc(key)}" data-viz-value-key="${esc(moveKey)}" ${ref ? `title="${esc('Accessed at ' + ref)}"` : ''} aria-label="${esc('Index ' + key + ', value ' + val)}"><span class="viz-cell-index">${matrix ? `${r},${c}` : c}</span>${bar ? `<span class="viz-bar-track"><i class="${value < 0 ? 'negative' : ''}" style="--bar:${Math.max(3, (Math.abs(value) / max) * 100)}%"></i></span>` : ''}<strong>${esc(val.length > 38 ? val.slice(0, 37) + '…' : val)}</strong>${ref ? `<small class="viz-cell-ref">${esc(ref)}</small>` : ''}${pointer?.length ? `<span class="viz-pointer-label">${esc(pointer.join(', '))}</span>` : ''}</button>`
+        return `<button type="button" class="viz-cell ${ref ? 'is-active' : ''} ${changed ? 'is-changed' : ''} ${selected ? 'is-selected' : ''} ${bar ? 'viz-bar-cell' : ''}" data-viz-cell="${esc(lanedKey)}" data-viz-index="${esc(key)}" data-viz-value-key="${esc(moveKey)}" ${ref ? `title="${esc('Accessed at ' + ref)}"` : ''} aria-pressed="${selected}" aria-label="${esc('Index ' + key + ', value ' + val + (ref ? ', accessed' : '') + (changed ? ', changed value' : ''))}"><span class="viz-cell-index">${matrix ? `${r},${c}` : c}</span>${bar ? `<span class="viz-bar-track ${signed ? 'signed' : ''}"><i class="${value < 0 ? 'negative' : value === 0 ? 'zero' : ''}" style="--bar:${(Math.abs(value) / max) * 100}%"></i></span>` : ''}<strong>${esc(val.length > 38 ? val.slice(0, 37) + '…' : val)}</strong>${ref ? `<small class="viz-cell-ref">${esc(ref)}</small>` : ''}${changed ? '<span class="viz-cell-change" aria-hidden="true">↕</span>' : ''}${pointer?.length ? `<span class="viz-pointer-label">${esc(pointer.join(', '))}</span>` : ''}</button>`
       })
       .join('')
 
@@ -1009,7 +1013,7 @@ function dataView(model, session, esc) {
     ? `<div class="viz-array ${matrix ? 'viz-matrix' : ''} ${bar ? 'viz-bars' : ''}" data-viz-lane="${esc(lane.name)}" data-viz-reorder="${reorder}">${shown}</div>`
     : '<div class="viz-empty">Empty collection</div>'
 
-  return `<div class="viz-viewport data-viewport">${output}</div><div class="viz-inspector"><span>${esc(detail)}</span></div><small class="viz-note">${esc(lane.kind)} · ${matrix ? 'Each row and column shows its actual index.' : 'Highlighted cells are referenced in the current source statement; changed cells have a distinct border.'}</small>`
+  return `<div class="viz-viewport data-viewport">${output}</div><div class="viz-inspector"><span>${esc(detail)}</span></div><small class="viz-note">${esc(lane.kind)} · ${matrix ? 'Each row and column shows its actual index.' : signed ? 'Negative values extend below the zero baseline. Select a cell to inspect changes.' : 'Select a cell to inspect its value and previous state.'}</small>`
 }
 
 export function visualLabView(session, code, esc, btn) {
@@ -1049,51 +1053,59 @@ export function visualLabView(session, code, esc, btn) {
   const frontier = model.frontier
     ? `<div class="viz-frontier"><span class="viz-frontier-label">Work list · ${esc(model.frontier.name)}</span><div class="viz-frontier-items">${model.frontier.items.map((item, i) => `<span class="${i === 0 ? 'first' : ''}">${esc(display(item))}</span>`).join('')}${model.frontier.total > model.frontier.items.length ? '<span>…</span>' : ''}</div></div>`
     : ''
-  return `<section class="visual-lab"><div class="viz-heading"><div><small>LIVE DIAGRAM</small><h3>${esc(label)}</h3></div>${modes}</div><div class="viz-toolbar">${lane}${tools}<span class="viz-legend"><i></i> ${model.mode === 'structure' ? 'Current reference' : 'Accessed position'} <i></i> ${model.mode === 'structure' ? 'Selected / visited' : 'Changed value'}</span></div>${model.mode === 'structure' ? graphView(model, session, esc) : dataView(model, session, esc)}${frontier}${callStack}</section>`
+  return `<section class="visual-lab"><div class="viz-heading"><div><small>LIVE DIAGRAM</small><h3>${esc(label)}</h3></div>${modes}</div><div class="viz-toolbar">${lane}${tools}<span class="viz-legend"><span><i class="legend-active"></i> ${model.mode === 'structure' ? 'Referenced' : 'Accessed'}</span><span><i class="legend-change"></i> ${model.mode === 'structure' ? 'Visited' : 'Changed'}</span><span><i class="legend-selected"></i> Selected</span></span></div>${model.mode === 'structure' ? graphView(model, session, esc) : dataView(model, session, esc)}${frontier}${callStack}</section>`
 }
 
 // Capture the prior geometry before the app replaces a frame. Stable identities
 
 // let cells and nodes travel between old and new positions instead of flashing.
 
-export function captureVisual(root) {
+export function captureVisual(root, captureExitsOnChange = true) {
   const nodes = new Map(),
     edges = new Map(),
     cells = new Map(),
     values = new Map()
   if (!root) return { nodes, edges, cells, values }
-
-  root
-    .querySelectorAll('[data-viz-node]')
-    .forEach((el) =>
-      nodes.set(el.dataset.vizNode, {
-        x: Number(el.dataset.vizX),
-        y: Number(el.dataset.vizY),
-        active: el.classList.contains('is-active'),
-      }),
-    )
-
-  root
-    .querySelectorAll('[data-edge-key]')
-    .forEach((el) =>
-      edges.set(
-        el.dataset.edgeKey,
-        el.querySelector('path')?.getAttribute('d'),
+  const captureExits =
+    captureExitsOnChange &&
+    !reduceMotion() &&
+    document.documentElement.dataset.motion !== 'calm'
+  for (const el of root.querySelectorAll('[data-viz-node]')) {
+    nodes.set(el.dataset.vizNode, {
+      x: Number(el.dataset.vizX),
+      y: Number(el.dataset.vizY),
+      active: el.classList.contains('is-active'),
+      visited: el.classList.contains('is-visited'),
+      label: el.querySelector('.viz-value')?.textContent,
+      ghost: captureExits ? el.cloneNode(true) : null,
+    })
+  }
+  for (const el of root.querySelectorAll('[data-edge-key]')) {
+    edges.set(el.dataset.edgeKey, {
+      d: el.querySelector('path')?.getAttribute('d'),
+      referenced: el.classList.contains('edge-referenced'),
+      ghost: captureExits ? el.cloneNode(true) : null,
+    })
+  }
+  for (const el of root.querySelectorAll('[data-viz-cell]')) {
+    const state = {
+      rect: el.getBoundingClientRect(),
+      value: el.querySelector('strong')?.textContent,
+      active: el.classList.contains('is-active'),
+      bar: parseFloat(
+        el.querySelector('.viz-bar-track i')?.style.getPropertyValue('--bar'),
       ),
-    )
-
-  root.querySelectorAll('[data-viz-cell]').forEach((el) => {
-    const rect = el.getBoundingClientRect()
-    cells.set(el.dataset.vizCell, rect)
-    values.set(el.dataset.vizValueKey, rect)
-  })
-
+    }
+    cells.set(el.dataset.vizCell, state)
+    values.set(el.dataset.vizValueKey, state)
+  }
   return {
     nodes,
     edges,
     cells,
     values,
     lane: root.querySelector('[data-viz-lane]')?.dataset.vizLane,
+    kind: root.querySelector('.viz-graph')?.dataset.kind,
   }
 }
 
@@ -1101,43 +1113,94 @@ const reduceMotion = () =>
   matchMedia('(prefers-reduced-motion: reduce)').matches ||
   document.documentElement.dataset.motion === 'reduced'
 
-function animateGeometry(root, before) {
+function animateGeometry(root, before, session) {
   if (reduceMotion()) return
+  const calm = document.documentElement.dataset.motion === 'calm'
+  const duration = Math.round(
+    (calm ? 165 : 320) / Math.max(0.8, session.speed || 1),
+  )
+  const easing = 'cubic-bezier(.16,1,.3,1)'
+  const nodes = [...root.querySelectorAll('[data-viz-node]')]
+  const edges = [...root.querySelectorAll('[data-edge-key]')]
+  const nodeKeys = new Set(nodes.map((el) => el.dataset.vizNode))
+  const edgeKeys = new Set(edges.map((el) => el.dataset.edgeKey))
 
-  for (const el of root.querySelectorAll('[data-viz-node]')) {
+  // Exiting objects are inert and exist only for the duration of the transition.
+  if (!calm && root.querySelector('.viz-graph')?.dataset.kind === before.kind) {
+    const exit = (ghost, layer, attributes) => {
+      if (!ghost || !layer) return
+      attributes.forEach((attribute) => ghost.removeAttribute(attribute))
+      ghost.removeAttribute('tabindex')
+      ghost.removeAttribute('role')
+      ghost.setAttribute('aria-hidden', 'true')
+      ghost.classList.add('viz-ghost')
+      layer.prepend(ghost)
+      ghost
+        .animate([{ opacity: 0.7 }, { opacity: 0 }], {
+          duration: duration * 0.7,
+          easing,
+        })
+        .finished.catch(() => {})
+        .finally(() => ghost.remove())
+    }
+    for (const [key, old] of before.edges)
+      if (!edgeKeys.has(key))
+        exit(old.ghost, root.querySelector('.viz-edges'), [
+          'data-edge-key',
+          'data-edge-from',
+          'data-edge-to',
+        ])
+    for (const [key, old] of before.nodes)
+      if (!nodeKeys.has(key))
+        exit(old.ghost, root.querySelector('.viz-nodes'), [
+          'data-viz-node',
+          'data-viz-x',
+          'data-viz-y',
+        ])
+  }
+
+  for (const el of nodes) {
     const old = before.nodes.get(el.dataset.vizNode),
       face = el.querySelector('.viz-node-face')
     if (!old) {
       face.animate(
         [
-          { opacity: 0, transform: 'scale(.65)' },
-          { opacity: 1, transform: 'scale(1)' },
+          { opacity: 0, transform: 'scale(.72)' },
+          { opacity: 1, transform: 'none' },
         ],
-        { duration: 250, easing: 'cubic-bezier(.18,1,.4,1)' },
+        { duration, easing },
       )
       continue
     }
-    if (!old.active && el.classList.contains('is-active'))
+    if (
+      (!old.active && el.classList.contains('is-active')) ||
+      (!old.visited && el.classList.contains('is-visited'))
+    )
       el.querySelector('.viz-halo').animate(
         [
           { strokeWidth: 5, opacity: 0.35 },
           { strokeWidth: 1.8, opacity: 1 },
         ],
-        { duration: 340, easing: 'ease-out' },
+        { duration, easing },
       )
     const dx = old.x - Number(el.dataset.vizX),
       dy = old.y - Number(el.dataset.vizY)
     if (Math.abs(dx) + Math.abs(dy) > 1)
       face.animate(
         [
-          { transform: `translate(${dx}px,${dy}px)` },
-          { transform: 'translate(0,0)' },
+          { transform: 'translate(' + dx + 'px,' + dy + 'px)' },
+          { transform: 'none' },
         ],
-        { duration: 330, easing: 'cubic-bezier(.18,1,.4,1)' },
+        { duration, easing },
+      )
+    if (old.label !== el.querySelector('.viz-value')?.textContent)
+      el.querySelector('.viz-value')?.animate(
+        [{ opacity: 0.35 }, { opacity: 1 }],
+        { duration, easing },
       )
   }
 
-  for (const el of root.querySelectorAll('[data-edge-key]')) {
+  for (const el of edges) {
     const path = el.querySelector('path'),
       old = before.edges.get(el.dataset.edgeKey),
       next = path.getAttribute('d')
@@ -1147,68 +1210,112 @@ function animateGeometry(root, before) {
         path.animate(
           [
             {
-              strokeDasharray: `${length} ${length}`,
+              strokeDasharray: length + ' ' + length,
               strokeDashoffset: length,
             },
             { strokeDashoffset: 0 },
           ],
-          { duration: 300, easing: 'ease-out' },
+          { duration, easing },
         )
       continue
     }
-    if (old !== next) {
-      const oldNumbers = old.match(/-?\d+(?:\.\d+)?/g),
-        newNumbers = next.match(/-?\d+(?:\.\d+)?/g)
-      if (oldNumbers?.length === newNumbers?.length) {
-        const start = performance.now()
-        const animate = (now) => {
-          if (!path.isConnected) return
-          const progress = Math.min(1, (now - start) / 330),
-            t = 1 - (1 - progress) ** 3
-          let i = 0
-          path.setAttribute(
-            'd',
-            next.replace(/-?\d+(?:\.\d+)?/g, () => {
-              const k = i++
-              return String(
-                Number(oldNumbers[k]) +
-                  (Number(newNumbers[k]) - Number(oldNumbers[k])) * t,
-              )
-            }),
-          )
-          if (progress < 1) requestAnimationFrame(animate)
-        }
-        requestAnimationFrame(animate)
-      }
+    if (!old.referenced && el.classList.contains('edge-referenced'))
+      path.animate(
+        [
+          { opacity: 0.45, strokeWidth: 4 },
+          { opacity: 1, strokeWidth: 2.3 },
+        ],
+        { duration, easing },
+      )
+    if (old.d === next) continue
+    const oldNumbers = old.d?.match(/-?\d+(?:\.\d+)?/g),
+      newNumbers = next.match(/-?\d+(?:\.\d+)?/g)
+    if (oldNumbers?.length !== newNumbers?.length) {
+      path.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration, easing })
+      continue
     }
+    const start = performance.now()
+    path.dataset.edgeTween = 'active'
+    path.setAttribute('d', old.d)
+    const animate = (now) => {
+      if (!path.isConnected || path.dataset.edgeTween !== 'active') return
+      const progress = Math.min(1, (now - start) / duration),
+        t = 1 - (1 - progress) ** 3
+      let i = 0
+      path.setAttribute(
+        'd',
+        next.replace(/-?\d+(?:\.\d+)?/g, () => {
+          const k = i++
+          return String(
+            Number(oldNumbers[k]) +
+              (Number(newNumbers[k]) - Number(oldNumbers[k])) * t,
+          )
+        }),
+      )
+      if (progress < 1) requestAnimationFrame(animate)
+      else delete path.dataset.edgeTween
+    }
+    requestAnimationFrame(animate)
   }
-
-  const array = root.querySelector('[data-viz-lane]'),
-    reorder =
-      array?.dataset.vizReorder === 'true' &&
-      array?.dataset.vizLane === before.lane
-
-  for (const el of root.querySelectorAll('[data-viz-cell]')) {
-    const old = reorder
-      ? before.values.get(el.dataset.vizValueKey)
-      : before.cells.get(el.dataset.vizCell)
+  const array = root.querySelector('[data-viz-lane]')
+  const sameLane = array?.dataset.vizLane === before.lane
+  const reorder = sameLane && array?.dataset.vizReorder === 'true'
+  const measured = [...root.querySelectorAll('[data-viz-cell]')].map((el) => ({
+    el,
+    rect: el.getBoundingClientRect(),
+    old: sameLane
+      ? reorder
+        ? before.values.get(el.dataset.vizValueKey)
+        : before.cells.get(el.dataset.vizCell)
+      : null,
+  }))
+  for (const { el, rect, old } of measured) {
     if (!old) {
       el.animate(
         [
-          { opacity: 0, transform: 'translateY(6px) scale(.96)' },
+          { opacity: 0, transform: 'translateY(5px) scale(.96)' },
           { opacity: 1, transform: 'none' },
         ],
-        { duration: 220, easing: 'ease-out' },
+        { duration: duration * 0.8, easing },
       )
       continue
     }
-    const now = el.getBoundingClientRect(),
-      dx = old.x - now.x,
-      dy = old.y - now.y
+    const dx = old.rect.x - rect.x,
+      dy = old.rect.y - rect.y
     if (Math.abs(dx) + Math.abs(dy) > 2)
       el.animate(
-        [{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }],
-        { duration: 330, easing: 'cubic-bezier(.18,1,.4,1)' },
+        [
+          { transform: 'translate(' + dx + 'px,' + dy + 'px)' },
+          { transform: 'none' },
+        ],
+        { duration, easing },
+      )
+    const value = el.querySelector('strong'),
+      bar = el.querySelector('.viz-bar-track i')
+    if (value && old.value !== value.textContent)
+      value.animate(
+        [
+          { opacity: 0.35, transform: 'translateY(5px) scale(.93)' },
+          { opacity: 1, transform: 'none' },
+        ],
+        { duration: duration * 0.8, easing },
+      )
+    if (!old.active && el.classList.contains('is-active'))
+      el.animate(
+        [
+          { outlineColor: 'transparent', outlineOffset: '0px' },
+          { outlineColor: 'var(--viz-focus)', outlineOffset: '3px' },
+        ],
+        { duration: duration * 0.8, easing },
+      )
+    const nextBar = parseFloat(bar?.style.getPropertyValue('--bar'))
+    if (bar && Number.isFinite(old.bar) && nextBar > 0 && old.bar !== nextBar)
+      bar.animate(
+        [
+          { transform: 'scaleY(' + old.bar / nextBar + ')' },
+          { transform: 'scaleY(1)' },
+        ],
+        { duration, easing },
       )
   }
 }
@@ -1216,7 +1323,7 @@ function animateGeometry(root, before) {
 export function mountVisualLab(root, session, code, before, refresh) {
   if (!root) return
 
-  animateGeometry(root, before || captureVisual(null))
+  animateGeometry(root, before || captureVisual(null), session)
 
   const svg = root.querySelector('.viz-graph')
 
@@ -1260,7 +1367,9 @@ export function mountVisualLab(root, session, code, before, refresh) {
         model.graph.kind,
         edge.dataset.edgeRole,
       )
-      edge.querySelector('path').setAttribute('d', geometry.d)
+      const path = edge.querySelector('path')
+      delete path.dataset.edgeTween
+      path.setAttribute('d', geometry.d)
       const text = edge.querySelector('text')
       if (text) {
         text.setAttribute('x', geometry.mx)

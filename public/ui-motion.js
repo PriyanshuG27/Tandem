@@ -8,7 +8,7 @@ const curve = 'cubic-bezier(.18,.85,.26,1)'
 const itemSelector =
   '.review-row,.journal-entry,.maprow,.mock,.activity,.tr:not(.th),.block'
 const cardSelector =
-  '.study-section,.study-metric,.practice-panel,.side-card,.block,.mock,.journal-entry,.tools,.study-page-head,.wide>.headline,.desk-workspace'
+  '.study-section,.study-metric,.practice-panel,.side-card,.block,.mock,.journal-entry,.tools,.study-page-head,.wide>.headline,.desk-workspace,.coach-chapter,.summary>div,.roadmap-overview'
 const visible = (element) => {
   const rect = element.getBoundingClientRect()
   return (
@@ -148,7 +148,7 @@ export function installMotionFeedback() {
         !(panel instanceof HTMLDetailsElement) ||
         !panel.open ||
         !panel.matches(
-          '.block,.exec-debug-details,.exec-input-preview,.manual-reference',
+          '.block,.exec-debug-details,.exec-input-preview,.manual-reference,.exec-input-help',
         )
       )
         return
@@ -170,9 +170,9 @@ export function installMotionFeedback() {
 }
 
 const magneticSelector =
-  '.hero-actions .primary,.dashboard-heading-actions .btn,.practice-actions .primary,.exec-controls .primary,.header-search,.dashboard-action'
+  '.hero-actions .primary,.dashboard-heading-actions .btn,.practice-actions .primary,.exec-controls .primary,.header-search,.dashboard-action,.desk .exec-launch .primary,.desk .coach-actions .primary,.exec-editor .primary'
 const spotlightSelector =
-  '.dashboard-hero,.dashboard-stat,.dashboard-card,.study-section,.study-metric,.side-card,.block,.mock,.journal-entry,.review-row,.practice-panel'
+  '.dashboard-hero,.dashboard-stat,.dashboard-card,.study-section,.study-metric,.side-card,.block,.mock,.journal-entry,.review-row,.practice-panel,.coach-section,.hint-step,.exec-launch,.visual-lab'
 
 export function installPremiumPointer() {
   let frame = 0
@@ -300,7 +300,7 @@ export function installAccordionMotion() {
       !expressive() ||
       !(panel instanceof HTMLDetailsElement) ||
       !panel.matches(
-        '.block,.exec-debug-details,.exec-input-preview,.manual-reference',
+        '.block,.exec-debug-details,.exec-input-preview,.manual-reference,.exec-input-help',
       ) ||
       event.target.closest('a,button,input')
     )
@@ -353,4 +353,189 @@ export function animateCommandResults(root) {
         { duration: 210, delay: index * 12, easing: curve, fill: 'backwards' },
       )
     })
+}
+
+const deskPanelSelectors =
+  '.coach-intro,.coach-chapter,.hint-progress,.hint-step,.exec-launch,.stage,.explain,.code-window,.code-anchors,.code-explanation,.recall-option,.notebook-panel,.attempt-history'
+const deskTabs = [
+  'Practice',
+  'Hints',
+  'Visualise',
+  'Lesson',
+  'C++',
+  'Recall',
+  'Notes',
+]
+
+export function captureDeskState(root) {
+  if (!root) return null
+  const code = root.querySelector('.annotated-code')
+  return {
+    tab: root.dataset.deskTab,
+    problem: root.dataset.problem,
+    scroll: scrollY,
+    tabScroll: root.querySelector('.tabs')?.scrollLeft || 0,
+    codeScroll: code ? [code.scrollLeft, code.scrollTop] : null,
+    hints: Number(
+      root.querySelector('.hint-progress')?.getAttribute('aria-valuenow') || 0,
+    ),
+    choice: root.querySelector('.recall-option.selected')?.dataset.a,
+    line: root.querySelector('.code-active')?.dataset.codeLine,
+    language: !!root.querySelector('.coach-language blockquote'),
+    concrete: !!root.querySelector('.coach-concrete'),
+    hintRects: new Map(
+      [...root.querySelectorAll('[data-hint]')].map((el) => [
+        el.dataset.hint,
+        el.getBoundingClientRect(),
+      ]),
+    ),
+  }
+}
+
+function enterPanel(element, direction = 1, delay = 0) {
+  if (!element || !visible(element)) return
+  element.animate(
+    [
+      { opacity: 0.5, transform: 'translateY(' + direction * 7 + 'px)' },
+      { opacity: 1, transform: 'none' },
+    ],
+    { duration: 265, delay, easing: curve, fill: 'backwards' },
+  )
+}
+
+export function animateDeskState(root, before) {
+  if (!root || !before || before.problem !== root.dataset.problem) return
+  const tabs = root.querySelector('.tabs')
+  const changed = before.tab !== root.dataset.deskTab
+  if (tabs) {
+    tabs.scrollLeft = before.tabScroll
+    const selected = tabs.querySelector('[aria-selected="true"]')
+    if (changed && selected) {
+      const left = selected.offsetLeft - tabs.offsetLeft
+      if (
+        left < tabs.scrollLeft ||
+        left + selected.offsetWidth > tabs.scrollLeft + tabs.clientWidth
+      ) {
+        tabs.scrollLeft = Math.max(
+          0,
+          left - tabs.clientWidth / 2 + selected.offsetWidth / 2,
+        )
+      }
+    }
+  }
+  const code = root.querySelector('.annotated-code')
+  if (code && before.codeScroll && !changed) {
+    ;[code.scrollLeft, code.scrollTop] = before.codeScroll
+  }
+  if (changed && before.scroll > 220) {
+    root
+      .querySelector('.desk-heading')
+      ?.scrollIntoView({ block: 'start', behavior: 'instant' })
+  }
+  if (!motionEnabled() || !expressive()) return
+  if (changed) {
+    const direction =
+      deskTabs.indexOf(root.dataset.deskTab) < deskTabs.indexOf(before.tab)
+        ? -1
+        : 1
+    const selected = []
+    for (const element of root.querySelectorAll(deskPanelSelectors)) {
+      if (
+        visible(element) &&
+        !selected.some((parent) => parent.contains(element))
+      ) {
+        selected.push(element)
+        enterPanel(element, direction, (selected.length - 1) * 24)
+      }
+      if (selected.length === 5) break
+    }
+    return
+  }
+  const revealed = Number(
+    root.querySelector('.hint-progress')?.getAttribute('aria-valuenow') || 0,
+  )
+  if (revealed > before.hints) {
+    const positions = [...root.querySelectorAll('[data-hint]')].map((el) => ({
+      el,
+      previous: before.hintRects.get(el.dataset.hint),
+      current: el.getBoundingClientRect(),
+    }))
+    for (const { el, previous, current } of positions) {
+      if (previous && visible(el) && Math.abs(previous.top - current.top) > 2)
+        el.animate(
+          [
+            { transform: 'translateY(' + (previous.top - current.top) + 'px)' },
+            { transform: 'none' },
+          ],
+          { duration: 310, easing: curve },
+        )
+    }
+    const hint = root.querySelector('[data-hint="' + revealed + '"]')
+    enterPanel(hint?.querySelector('div'))
+    const marker = hint?.querySelector('.hint-index')
+    marker?.animate(
+      [
+        { transform: 'scale(.7)' },
+        { transform: 'scale(1.12)' },
+        { transform: 'none' },
+      ],
+      { duration: 330, easing: curve },
+    )
+    root
+      .querySelectorAll('.hint-progress i.filled')
+      [revealed - 1]?.animate(
+        [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
+        { duration: 330, easing: curve },
+      )
+  }
+  const choice = root.querySelector('.recall-option.selected')
+  if (choice && choice.dataset.a !== before.choice) {
+    enterPanel(root.querySelector('.recall-page .coach-callout'))
+    choice.animate([{ transform: 'scale(.98)' }, { transform: 'none' }], {
+      duration: 240,
+      easing: curve,
+    })
+  }
+  const line = root.querySelector('.code-active')
+  if (line && line.dataset.codeLine !== before.line) {
+    enterPanel(root.querySelector('.code-explanation'))
+    line.animate([{ opacity: 0.5 }, { opacity: 1 }], {
+      duration: 220,
+      easing: curve,
+    })
+  }
+  if (!before.language)
+    enterPanel(root.querySelector('.coach-language blockquote'))
+  if (!before.concrete) enterPanel(root.querySelector('.coach-concrete'))
+}
+
+let lessonObserver
+export function observeLessonOutline(root) {
+  lessonObserver?.disconnect()
+  const chapters = root?.querySelectorAll('[data-lesson-section]')
+  if (!chapters?.length || !window.IntersectionObserver) return
+  const top = Math.min(245, innerHeight * 0.35)
+  const update = () => {
+    let current = chapters[0]
+    for (const chapter of chapters) {
+      if (chapter.getBoundingClientRect().top <= top + 2) current = chapter
+      else break
+    }
+    for (const button of document.querySelectorAll('[data-chapter-link]')) {
+      if (button.dataset.chapterLink === current.dataset.lessonSection)
+        button.setAttribute('aria-current', 'location')
+      else button.removeAttribute('aria-current')
+    }
+  }
+  lessonObserver = new IntersectionObserver(update, {
+    rootMargin:
+      '-' +
+      Math.round(top) +
+      'px 0px -' +
+      Math.max(0, Math.round(innerHeight - top - 2)) +
+      'px 0px',
+    threshold: 0,
+  })
+  for (const chapter of chapters) lessonObserver.observe(chapter)
+  update()
 }
