@@ -7,7 +7,7 @@ const sha256=value=>createHash('sha256').update(value).digest('hex')
 const sourceHash=sha256(JSON.stringify(Object.entries(catalog).map(([id,q])=>[id,q[4]])))
 if(traceManifest.sourceHash!==sourceHash||traceManifest.wasmHash!==sha256(fs.readFileSync('public/trace-engine.wasm')))throw Error('The published C++ solutions and browser runner must match. Run npm run build:traces after editing the solution code.')
 fs.mkdirSync('dist',{recursive:true})
-const files=fs.readdirSync('public').filter(f=>/\.(js|json|txt|css|html|woff2|wasm|svg)$/.test(f)&&f!=='sw.js')
+const files=fs.readdirSync('public').filter(f=>/\.(js|json|txt|css|html|woff2|wasm|svg|png)$/.test(f)&&f!=='sw.js')
 for(const f of files)fs.copyFileSync('public/'+f,'dist/'+f)
 fs.writeFileSync('dist/catalog.json',JSON.stringify(catalog))
 const offlineFiles=[...files,'catalog.json'].filter(f=>f!=='index.html'),assets=['/','/index.html',...offlineFiles.map(f=>'/'+f)]

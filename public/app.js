@@ -68,7 +68,7 @@ const due=()=>Object.keys(S.records).filter(i=>latest(i)?.due<=Date.now())
 const link=i=>'https://leetcode.com/problems/'+rows[i][3].toLowerCase().replace(/['()`]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/-$/,'')+'/'
 const lc=i=>'<a target="_blank" rel="noopener noreferrer" class="btn" href="'+link(i)+'">LeetCode '+ic('ExternalLink',15)+'</a>'
 const avatar=(n,c='')=>'<span class="avatar '+c+'">'+esc(n[0].toUpperCase())+'</span>'
-const brand='<button data-a="today" class="brand" aria-label="Tandem dashboard"><img class="tandem-mark" src="/tandem.svg" width="34" height="34" alt="">Tandem</button>'
+const brand='<button data-a="today" class="brand" aria-label="Tandem dashboard"><img class="tandem-mark" src="/tandem.png" width="34" height="34" alt="">Tandem</button>'
 function loadClock(problem){
  if(S.clocks?.[problem])return {...S.clocks[problem]}
  const key=storageKey('clock'+problem),value=sessionStorage.getItem(key)
