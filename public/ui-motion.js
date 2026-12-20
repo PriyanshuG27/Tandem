@@ -168,3 +168,189 @@ export function installMotionFeedback() {
     true,
   )
 }
+
+const magneticSelector =
+  '.hero-actions .primary,.dashboard-heading-actions .btn,.practice-actions .primary,.exec-controls .primary,.header-search,.dashboard-action'
+const spotlightSelector =
+  '.dashboard-hero,.dashboard-stat,.dashboard-card,.study-section,.study-metric,.side-card,.block,.mock,.journal-entry,.review-row,.practice-panel'
+
+export function installPremiumPointer() {
+  let frame = 0
+  let pointer
+  let activeCard
+  let activeButton
+  const clear = () => {
+    activeCard?.classList.remove('lux-hover')
+    activeButton?.classList.remove('lux-hover')
+    activeCard = activeButton = null
+    pointer = null
+  }
+  document.addEventListener('pointerleave', clear)
+  window.addEventListener('blur', clear)
+  document.addEventListener(
+    'pointermove',
+    (event) => {
+      if (event.pointerType !== 'mouse' || !motionEnabled() || !expressive()) {
+        clear()
+        return
+      }
+      pointer = {
+        card: event.target.closest(spotlightSelector),
+        button: event.target.closest(magneticSelector),
+        x: event.clientX,
+        y: event.clientY,
+      }
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        if (!pointer) return
+        const { card, button, x, y } = pointer
+        if (activeCard !== card) activeCard?.classList.remove('lux-hover')
+        if (activeButton !== button) activeButton?.classList.remove('lux-hover')
+        activeCard = card
+        activeButton = button
+        if (card?.isConnected) {
+          const bounds = card.getBoundingClientRect()
+          card.classList.add('lux-spotlight', 'lux-hover')
+          card.style.setProperty('--lux-x', x - bounds.left + 'px')
+          card.style.setProperty('--lux-y', y - bounds.top + 'px')
+          card.style.setProperty('--pointer-x', x - bounds.left + 'px')
+          card.style.setProperty('--pointer-y', y - bounds.top + 'px')
+          if (card.matches('.dashboard-stat')) {
+            card.style.setProperty(
+              '--tilt-x',
+              ((0.5 - (y - bounds.top) / bounds.height) * 3).toFixed(2) + 'deg',
+            )
+            card.style.setProperty(
+              '--tilt-y',
+              (((x - bounds.left) / bounds.width - 0.5) * 3).toFixed(2) + 'deg',
+            )
+          }
+        }
+        if (button?.isConnected && !button.disabled) {
+          const bounds = button.getBoundingClientRect()
+          const offset = (distance) =>
+            Math.max(-4, Math.min(4, distance * 0.07)) + 'px'
+          button.classList.add('lux-magnet', 'lux-hover')
+          button.style.setProperty(
+            '--magnet-x',
+            offset(x - bounds.left - bounds.width / 2),
+          )
+          button.style.setProperty(
+            '--magnet-y',
+            offset(y - bounds.top - bounds.height / 2),
+          )
+        }
+      })
+    },
+    { passive: true },
+  )
+}
+
+let revealObserver
+export function observePageReveals(root, arrival) {
+  revealObserver?.disconnect()
+  if (
+    !arrival ||
+    !root ||
+    !motionEnabled() ||
+    !expressive() ||
+    !window.IntersectionObserver
+  )
+    return
+  revealObserver = new IntersectionObserver(
+    (entries, observer) => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting) continue
+        observer.unobserve(target)
+        if (!motionEnabled() || !expressive()) continue
+        target.animate(
+          [
+            { opacity: 0.5, transform: 'translateY(16px) scale(.99)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          { duration: 420, easing: curve },
+        )
+      }
+    },
+    { threshold: 0.07 },
+  )
+  const selected = []
+  for (const element of root.querySelectorAll(
+    cardSelector + ',.dashboard-card',
+  )) {
+    if (
+      element.getBoundingClientRect().top > innerHeight &&
+      !selected.some((parent) => parent.contains(element))
+    ) {
+      selected.push(element)
+      revealObserver.observe(element)
+    }
+    if (selected.length === 28) break
+  }
+}
+
+const detailsAnimations = new WeakMap()
+export function installAccordionMotion() {
+  document.addEventListener('click', (event) => {
+    const summary = event.target.closest('summary')
+    const panel = summary?.parentElement
+    if (
+      !motionEnabled() ||
+      !expressive() ||
+      !(panel instanceof HTMLDetailsElement) ||
+      !panel.matches(
+        '.block,.exec-debug-details,.exec-input-preview,.manual-reference',
+      ) ||
+      event.target.closest('a,button,input')
+    )
+      return
+    event.preventDefault()
+    const running = detailsAnimations.get(panel)
+    const from = panel.getBoundingClientRect().height
+    const open = running ? !running.open : !panel.open
+    running?.animation.cancel()
+    panel.open = true
+    panel.style.removeProperty('height')
+    const computed = getComputedStyle(panel)
+    const edges = [
+      'paddingTop',
+      'paddingBottom',
+      'borderTopWidth',
+      'borderBottomWidth',
+    ].reduce((sum, key) => sum + (parseFloat(computed[key]) || 0), 0)
+    const to = open
+      ? panel.getBoundingClientRect().height
+      : summary.getBoundingClientRect().height + edges
+    panel.style.height = to + 'px'
+    panel.style.overflow = 'hidden'
+    const animation = panel.animate(
+      [{ height: from + 'px' }, { height: to + 'px' }],
+      { duration: 310, easing: curve },
+    )
+    detailsAnimations.set(panel, { animation, open })
+    animation.finished
+      .then(() => {
+        if (detailsAnimations.get(panel)?.animation !== animation) return
+        panel.open = open
+        panel.style.removeProperty('height')
+        panel.style.removeProperty('overflow')
+        detailsAnimations.delete(panel)
+      })
+      .catch(() => {})
+  })
+}
+export function animateCommandResults(root) {
+  if (!root || !motionEnabled() || !expressive()) return
+  ;[...root.querySelectorAll('.command-row')]
+    .slice(0, 8)
+    .forEach((row, index) => {
+      row.animate(
+        [
+          { opacity: 0.4, transform: 'translateY(6px)' },
+          { opacity: 1, transform: 'none' },
+        ],
+        { duration: 210, delay: index * 12, easing: curve, fill: 'backwards' },
+      )
+    })
+}

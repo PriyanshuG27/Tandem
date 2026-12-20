@@ -2,14 +2,14 @@
   const root = document.documentElement
   const preferenceKey = 'tandem:theme'
   const themes = {
-    dark: { name: 'Graphite', mode: 'dark', bg: '#181a1d' },
+    dark: { name: 'Graphite', mode: 'dark', bg: '#121715' },
     nord: { name: 'Nord', mode: 'dark', bg: '#2e3440' },
     mocha: { name: 'Mocha', mode: 'dark', bg: '#1e1e2e' },
     latte: { name: 'Latte', mode: 'light', bg: '#eff1f5' },
     slate: { name: 'Slate', mode: 'dark', bg: '#252b32' },
     midnight: { name: 'Midnight', mode: 'dark', bg: '#131e30' },
     black: { name: 'OLED Black', mode: 'dark', bg: '#090a0c' },
-    light: { name: 'Classic Light', mode: 'light', bg: '#f8f9fb' },
+    light: { name: 'Classic Light', mode: 'light', bg: '#f6f7f5' },
     soft: { name: 'Soft Light', mode: 'light', bg: '#e9edf1' },
     github: { name: 'Developer Dark', mode: 'dark', bg: '#0d1117' },
     forest: { name: 'Forest', mode: 'dark', bg: '#17211e' },
@@ -53,7 +53,7 @@
 
   function picker() {
     return '<section class="theme-settings" aria-label="Appearance"><h3>Appearance</h3><p class="muted">Choose your theme. Changes apply instantly on this device.</p><div class="theme-options">' + Object.entries(themes).map(([key, option]) =>
-      '<button type="button" class="theme-option" data-theme-choice="' + key + '" aria-pressed="' + (key === theme) + '"><span class="theme-preview theme-preview-' + key + '" aria-hidden="true"><i></i><b>Aa</b><em></em><small></small></span><span class="theme-name">' + option.name + '<span class="theme-selected" aria-hidden="true">✓</span></span></button>'
+      '<button type="button" class="theme-option" data-theme-choice="' + key + '" aria-pressed="' + (key === theme) + '"><span class="theme-preview theme-preview-' + key + '" aria-hidden="true"><span class="theme-mini-rail"><i></i><i></i><i></i><i></i></span><span class="theme-mini-body"><span class="theme-mini-header">Aa</span><span class="theme-mini-ring"></span><span class="theme-mini-bars"><i></i><i></i><i></i><i></i></span></span></span><span class="theme-name">' + option.name + '<span class="theme-selected" aria-hidden="true">✓</span></span></button>'
     ).join('') + '</div><div class="theme-motion"><div><h3>Interface motion</h3><p class="muted">Choose how much movement you want while studying.</p></div><div class="motion-options">'+Object.entries(motionOptions).map(([key,label])=>'<button type="button" data-motion-choice="'+key+'" aria-pressed="'+(key===motion)+'">'+label+'</button>').join('')+'</div></div></section>'
   }
   let themeTransition = null
