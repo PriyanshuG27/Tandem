@@ -72,10 +72,10 @@ def initialized_names(decl):
 
 def instrument(code, root):
     edits=[]
-    def record(node, scope):
+    def record(node, scope, phase="before"):
         names=list(dict.fromkeys(scope))[-12:]
         parts=','.join('{"'+x+'",::engine::value('+x+')}' for x in names)
-        return f'if(::engine::canRecord()){{::engine::record({node.start_point.row+1},{{{parts}}});}} '
+        return f'if(::engine::canRecord()){{::engine::record({node.start_point.row+1},{{{parts}}},"{phase}");}} '
     def insert(offset,text,order=0):
         edits.append((offset,order,text.encode()))
     def member_fields(node):
@@ -99,6 +99,9 @@ def instrument(code, root):
             if body:
                 scope=[name for name,_ in parameters(node)]
                 if node.type=='function_definition' and not any(source(c)=='static' for c in node.named_children if c.type=='storage_class_specifier'):scope=list(members)+scope
+                function=nested_function(field(node,'declarator'))
+                name=source(field(function,'declarator')) if node.type=='function_definition' else 'helper'
+                insert(body.start_byte+1,f' ::engine::TraceScope __tandem_scope({json.dumps(name or "helper")},{node.start_point.row+1}); ', -3)
                 walk(body,scope)
             return
         for child in node.named_children:
@@ -122,7 +125,7 @@ def instrument(code, root):
                 local.extend(initialized_names(child))
             # A final snapshot records mutations before the block is exited.
             if node.named_children and node.named_children[-1].type not in ('return_statement','break_statement','continue_statement','goto_statement'):
-                insert(node.end_byte-1,record(node.named_children[-1],local),-2)
+                insert(node.end_byte-1,record(node.named_children[-1],local,"after"),-2)
             return
         if node.type=='if_statement':
             functions(field(node,'condition')) if field(node,'condition') else None
@@ -235,9 +238,9 @@ footer='\n#line 1 "runner"\n'+''.join(wrappers)+'''
 Json runProblem(int id,const Json& j){switch(id){\n'''+''.join(dispatch)+'''\ndefault:abort();}}
 static string output;
 extern "C" __attribute__((visibility("default"))) const char* execute(int id,const char* input){
- frames.clear();pointerLabels.clear();stepCount=0;depth=0;tracing=true;limit=24;
+ frames.clear();structure::reset();calls.clear();nextCallId=0;stepCount=0;depth=0;tracing=true;limit=24;
  Json answer=runProblem(id,Parser(input).read());
- output=dump(Json(vector<Json>{answer,Json(move(frames)),Json(double(stepCount))}));return output.c_str();
+ output=dump(Json(vector<Json>{answer,Json(move(frames)),Json(double(stepCount)),structureSnapshot()}));return output.c_str();
 }
 extern "C" __attribute__((visibility("default"))) char* inputBuffer(int size){return static_cast<char*>(malloc(size));}
 #ifndef __wasm__

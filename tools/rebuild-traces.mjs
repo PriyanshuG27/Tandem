@@ -61,6 +61,6 @@ const sourceHash = hash(
 const wasmHash = hash(fs.readFileSync('public/trace-engine.wasm'))
 fs.writeFileSync(
   'public/trace-manifest.json',
-  JSON.stringify({ version: 1, sourceHash, wasmHash }) + '\n',
+  JSON.stringify({ version: 2, sourceHash, wasmHash }) + '\n',
 )
 run(process.execPath, ['build.mjs'])

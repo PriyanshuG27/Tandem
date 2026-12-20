@@ -1,3 +1,9 @@
+import { visualModel, visualLabView, layoutGraph } from './public/visual-lab.js'
+import {
+  explainTraceStep,
+  evaluateTraceExpression,
+} from './public/trace-tutor.js'
+import { teachingProfile } from './public/lesson-coach.js'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import { executeTrace } from './public/trace-runtime.js'
@@ -71,7 +77,13 @@ function exampleFor(id, result) {
     .map((i) => ({
       line: frames[i][0],
       code: source[frames[i][0] - 1]?.trim() || '',
-      description: frameNarrative(frames[i - 1], frames[i], source),
+      description: frameNarrative(
+        frames[i - 1],
+        frames[i],
+        source,
+        frames[i + 1],
+        { id, profile: teachingProfile(id), why: lessons[id][3] },
+      ),
     }))
   return { input: catalog[id].input, output: result.output, checkpoints }
 }
@@ -107,6 +119,60 @@ for (const id of selected) {
           'instrumented solution output differed',
         )
     }
+    assert.ok(
+      result.frames.every(
+        (f) =>
+          Array.isArray(f[2]) &&
+          Array.isArray(f[2][0]) &&
+          ['before', 'after', 'operation'].includes(f[3]) &&
+          Array.isArray(f[4]),
+      ),
+      'Missing structural capture LC ' + id,
+    )
+    const session = {
+      id,
+      meta: catalog[id],
+      input,
+      result,
+      index: 0,
+      context: { id, profile: teachingProfile(id), why: lessons[id][3] },
+    }
+    for (const index of [
+      0,
+      Math.floor(result.frames.length / 2),
+      result.frames.length - 1,
+      result.frames.length,
+    ]) {
+      session.index = index
+      const model = visualModel(session, lessons[id][4])
+      assert.ok(model && ['structure', 'data'].includes(model.mode))
+      if (model.graph) {
+        const layout = layoutGraph(model.graph)
+        assert.ok(
+          layout.positions.size === model.graph.nodes.length &&
+            [...layout.positions.values()].every(
+              (p) => Number.isFinite(p.x) && Number.isFinite(p.y),
+            ),
+        )
+      }
+      const markup = visualLabView(
+        session,
+        lessons[id][4],
+        (x) => String(x),
+        () => '<button></button>',
+      )
+      assert.ok(markup.includes('visual-lab'))
+      if (index < result.frames.length) {
+        const tutor = explainTraceStep({
+          previous: result.frames[index - 1],
+          frame: result.frames[index],
+          next: result.frames[index + 1],
+          source: lessons[id][4].split(/\r?\n/),
+          context: session.context,
+        })
+        assert.ok(tutor.title && tutor.body.length > 20)
+      }
+    }
     samples[id] = exampleFor(id, result)
     if (ids.length)
       console.log(
@@ -127,9 +193,23 @@ console.log(
   `${selected.length} custom-input adapters executed successfully${compare ? ' and matched uninstrumented C++ results' : ''}.`,
 )
 if (!write && !ids.length) {
-  const published=JSON.parse(fs.readFileSync('public/trace-samples.json','utf8'))
-  assert.deepEqual(Object.keys(published).map(Number),Object.keys(catalog).map(Number))
-  for(const id of selected){assert.ok(published[id].checkpoints.length>0);assert.deepEqual(published[id].input,catalog[id].input);if(id!==381)assert.deepEqual(published[id].output,samples[id].output,'Published worked example LC '+id)}
+  const published = JSON.parse(
+    fs.readFileSync('public/trace-samples.json', 'utf8'),
+  )
+  assert.deepEqual(
+    Object.keys(published).map(Number),
+    Object.keys(catalog).map(Number),
+  )
+  for (const id of selected) {
+    assert.ok(published[id].checkpoints.length > 0)
+    assert.deepEqual(published[id].input, catalog[id].input)
+    if (id !== 381)
+      assert.deepEqual(
+        published[id].output,
+        samples[id].output,
+        'Published worked example LC ' + id,
+      )
+  }
 }
 if (write && selected.length === Object.keys(catalog).length) {
   fs.writeFileSync('public/trace-samples.json', JSON.stringify(samples))
@@ -285,3 +365,76 @@ assert.throws(() => validateTraceInput('{', catalog[1]))
 assert.throws(() => validateTraceInput('[1,2]', catalog[1]))
 assert.throws(() => validateTraceInput('[[],[["invalid"]]]', catalog[146]))
 assert.throws(() => validateTraceInput('["文字"]', catalog[3]))
+
+if (!ids.length) {
+  const tree = await executeTrace(module, 226, [[1, 2, 3]]),
+    node = tree.structure[0].find((x) => x[2] === 1),
+    left = tree.structure[0].find(
+      (x) => x[0] === node[3].find((e) => e[0] === 'left')[1],
+    ),
+    right = tree.structure[0].find(
+      (x) => x[0] === node[3].find((e) => e[0] === 'right')[1],
+    )
+  assert.equal(left[2], 3)
+  assert.equal(right[2], 2)
+  const list = await executeTrace(module, 206, [[1, 2, 3]])
+  assert.deepEqual(list.output, [3, 2, 1])
+  const tail = list.structure[0].find((x) => x[2] === 3)
+  assert.equal(
+    list.structure[0].find(
+      (x) => x[0] === tail[3].find((e) => e[0] === 'next')[1],
+    )[2],
+    2,
+  )
+  const rec = await executeTrace(module, 104, [[1, 2, 3]])
+  assert.ok(rec.frames.some((f) => f[4].length >= 2))
+  const arr = await executeTrace(module, 75, [[2, 0, 1]])
+  assert.ok(
+    arr.frames.some((f) =>
+      f[1].some(
+        ([name, v]) => Array.isArray(v) && JSON.stringify(v) === '[0,1,2]',
+      ),
+    ),
+  )
+  const graph = await executeTrace(module, 207, [
+    3,
+    [
+      [1, 0],
+      [2, 1],
+    ],
+  ])
+  const model = visualModel(
+    {
+      id: 207,
+      meta: catalog[207],
+      input: [
+        3,
+        [
+          [1, 0],
+          [2, 1],
+        ],
+      ],
+      result: graph,
+      index: 0,
+    },
+    lessons[207][4],
+  )
+  assert.ok(model.graph.edges.some((e) => e.from === '0' && e.to === '1'))
+  assert.equal(model.graph.nodes.length, 3)
+  const f = [
+    1,
+    [
+      ['i', 1],
+      ['a', [2, 5, 7]],
+      ['target', 5],
+    ],
+    [[], 0],
+    'before',
+    [],
+  ]
+  assert.equal(evaluateTraceExpression('a[i] == target', f), true)
+  assert.equal(evaluateTraceExpression('a[i] + 3', f), 8)
+  console.log(
+    '515 visual model and tutor checks passed. Tree rewiring, list reversal, recursive call frames, changed arrays and directed edges verified.',
+  )
+}

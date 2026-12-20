@@ -1,3 +1,5 @@
+import { explainTraceStep } from './trace-tutor.js'
+import { visualLabView } from './visual-lab.js'
 // Input stays in this browser. A worker isolates each run and is terminated
 // when the time budget expires or when the dialog is closed.
 let worker,
@@ -211,166 +213,17 @@ export function changedValues(previous, current) {
       before: before.has(name) ? before.get(name) : undefined,
     }))
 }
-function statementMeaning(line, vars) {
-  const identifiers = [
-    ...new Set(line.match(/\b[a-zA-Z_]\w*\b/g) || []),
-  ].filter((name) => vars.has(name))
-  const context = identifiers
-    .slice(0, 3)
-    .map((name) => `${name} = ${brief(vars.get(name), 68)}`)
-    .join(', ')
-  const suffix = context ? ' In this checkpoint, ' + context + '.' : ''
-  const condition = line.match(/\b(?:if|while)\s*\((.*)\)/)
-  if (condition)
-    return (
-      'Check whether ' +
-      condition[1] +
-      ' holds. This decides whether the enclosed statements execute.' +
-      suffix
-    )
-  const loop = line.match(/\bfor\s*\((.*)\)/)
-  if (loop)
-    return (
-      'The loop advances according to ' +
-      loop[1] +
-      '. The next iteration only runs while its condition holds.' +
-      suffix
-    )
-  const ret = line.match(/\breturn\s+(.+?);/)
-  if (ret)
-    return (
-      'This path returns ' +
-      ret[1] +
-      '. The caller receives that value and continues from the call site, or it becomes the final answer.' +
-      suffix
-    )
-  const method = line.match(
-    /([\w.>\-]+)\.(push_back|push_front|push|emplace_back|emplace|pop_back|pop_front|pop|erase|insert|clear)\s*\((.*?)\)/,
-  )
-  if (method) {
-    const actions = {
-      push_back: 'append to the end of',
-      push_front: 'add to the front of',
-      push: 'add to',
-      emplace_back: 'construct an item at the end of',
-      emplace: 'construct and insert into',
-      pop_back: 'remove the last item from',
-      pop_front: 'remove the first item from',
-      pop: 'remove the next item from',
-      erase: 'erase a selected entry from',
-      insert: 'insert into',
-      clear: 'remove all entries from',
-    }
-    return (
-      'This operation aims to ' +
-      actions[method[2]] +
-      ' ' +
-      method[1] +
-      (method[3] ? ' using ' + method[3] : '') +
-      '.' +
-      suffix
-    )
-  }
-  if (/\bsort\s*\(/.test(line))
-    return (
-      'Sort the chosen range so later comparisons can rely on its ordering.' +
-      suffix
-    )
-  if (/\bswap\s*\(/.test(line))
-    return (
-      'Swap the two selected values or references. Compare their positions before and after the exchange.' +
-      suffix
-    )
-  const assignment = line.match(
-    /([A-Za-z_]\w*(?:\[[^;]+?\]|(?:->|\.)[A-Za-z_]\w*)*)\s*(\+=|-=|\*=|\/=|\^=|=(?!=))\s*(.+?)(?:;|$)/,
-  )
-  if (assignment) {
-    const [_, destination, op, expression] = assignment
-    const action = {
-      '+=': 'add to',
-      '-=': 'subtract from',
-      '*=': 'multiply',
-      '/=': 'divide',
-      '^=': 'XOR with',
-    }[op]
-    return op === '='
-      ? 'Evaluate ' +
-          expression +
-          ' and store the result in ' +
-          destination +
-          '.' +
-          suffix
-      : 'Evaluate ' +
-          expression +
-          ' and ' +
-          action +
-          ' ' +
-          destination +
-          '.' +
-          suffix
-  }
-  const increment = line.match(/(?:\+\+|--)([^;]+);|([^;]+?)(\+\+|--);/)
-  if (increment)
-    return (
-      'Advance or reduce the stored counter or position in this statement.' +
-      suffix
-    )
-  if (/\bcontinue\s*;/.test(line))
-    return (
-      'Skip the remainder of this iteration and move to the next loop check.' +
-      suffix
-    )
-  if (/\bbreak\s*;/.test(line))
-    return (
-      'Exit this loop or switch now, preserving the state reached so far.' +
-      suffix
-    )
-  if (
-    /\b(?:vector|map|unordered_map|unordered_set|set|queue|stack|deque|priority_queue)\s*</.test(
-      line,
-    )
-  )
-    return (
-      'Set up the collection that will hold the next part of the algorithm’s state.' +
-      suffix
-    )
-  return line
-    ? 'Read the source statement with the displayed state, then compare the next checkpoint.' +
-        suffix
-    : 'Continue to the next source checkpoint.'
-}
-export function frameNarrative(previous, frame, source) {
-  const vars = new Map(frame[1])
-  const changes = changedValues(previous, frame).filter(
-    (x) => x.name !== 'operation',
-  )
-  if (!frame[0])
-    return (
-      'Completed ' +
-      brief(vars.get('operation')) +
-      ' with arguments ' +
-      brief(vars.get('arguments'), 100) +
-      '. Return value: ' +
-      brief(vars.get('returned'), 100) +
-      '. Check how this operation affects the next one.'
-    )
-  const line = source[frame[0] - 1]?.trim() || ''
-  const ranked = changes.sort(
-    (a, b) =>
-      Number(b.before !== undefined) - Number(a.before !== undefined) ||
-      Number(Array.isArray(b.value)) - Number(Array.isArray(a.value)),
-  )
-  const observed = ranked
-    .slice(0, 3)
-    .map(({ name, value, before }) =>
-      before === undefined
-        ? name + ' = ' + brief(value, 75)
-        : name + ': ' + brief(before, 55) + ' -> ' + brief(value, 75),
-    )
-  return (
-    (observed.length ? 'Observed state. ' + observed.join('. ') + '. ' : '') +
-    statementMeaning(line, vars)
-  )
+export function frameNarrative(previous, frame, source, next, context = {}) {
+  const explanation = explainTraceStep({
+    previous,
+    frame,
+    next,
+    source,
+    context,
+  })
+  return [explanation.body, explanation.change, explanation.why]
+    .filter(Boolean)
+    .join(' ')
 }
 function treeMarkup(values, esc) {
   if (!Array.isArray(values) || !values.length || values[0] === null)
@@ -583,9 +436,51 @@ export function traceFrameView(session, code, esc, btn, ic) {
         : '<p class="muted">No local variables at this checkpoint.</p>') +
       '</div>'
     : ''
-  const narrative = done
-    ? 'The function has finished. This is the computed output for the input you entered.'
-    : frameNarrative(previous, frame, source)
+  const explanation = done
+    ? {
+        title: 'The solution has finished',
+        body: 'The algorithm has completed for your input. Compare the computed result with the final diagram and the problem’s output requirements.',
+        why: '',
+        change: '',
+      }
+    : explainTraceStep({
+        previous,
+        frame,
+        next: result.frames[index + 1],
+        source,
+        context: session.context,
+      })
+  const tutor =
+    '<section class="exec-tutor" aria-live="polite"><span class="tutor-label">' +
+    ic('Lightbulb', 16) +
+    ' Step explanation</span><h3>' +
+    esc(explanation.title) +
+    '</h3><p>' +
+    esc(explanation.body) +
+    '</p>' +
+    (explanation.change
+      ? '<div class="tutor-change"><strong>State change</strong><span>' +
+        esc(explanation.change) +
+        '</span></div>'
+      : '') +
+    (explanation.why
+      ? '<div class="tutor-why"><strong>Why this matters</strong><p>' +
+        esc(explanation.why) +
+        '</p></div>'
+      : '') +
+    '</section>'
+  const prediction = session.predictionOpen
+    ? '<div class="exec-prediction"><strong>What happens next?</strong><p>Think about the highlighted node, condition or array position. Predict the next state in your own words.</p><textarea id="exec-prediction" rows="2" maxlength="1000" placeholder="My prediction…">' +
+      esc(session.predictionText || '') +
+      '</textarea>' +
+      btn('execReveal', 'Reveal next checkpoint', 'Eye', 'primary') +
+      '</div>'
+    : session.predictionResult
+      ? '<div class="exec-prediction"><strong>Your prediction</strong><p>' +
+        esc(session.predictionResult) +
+        '</p><small>Compare your prediction with the actual diagram and explanation.</small></div>'
+      : ''
+  const lab = visualLabView(session, code, esc, btn)
   return (
     '<div class="exec-frame-header"><div><small>' +
     (done
@@ -611,20 +506,28 @@ export function traceFrameView(session, code, esc, btn, ic) {
     ) +
     btn('execNext', 'Next', 'SkipForward', 'primary') +
     btn('execEnd', 'Result', 'Check', 'btn') +
+    btn('execSpeed', (session.speed || 1) + '×', '', 'btn') +
+    (!done ? btn('execPredict', 'Predict next', 'Lightbulb', 'btn') : '') +
     '<input type="range" id="exec-step" min="0" max="' +
     n +
     '" value="' +
     index +
-    '" aria-label="Execution checkpoint"></div><div class="exec-narrative" aria-live="polite">' +
-    esc(narrative) +
-    '</div>' +
-    inputPreview(session, esc) +
-    snippet +
+    '" aria-label="Execution checkpoint"></div>' +
+    prediction +
+    tutor +
+    lab +
     (done
-      ? '<section class="exec-state exec-result">' +
+      ? '<section class="exec-state exec-result"><strong>Computed output</strong>' +
         resultMarkup(session, esc) +
         '</section>'
-      : states) +
+      : '') +
+    inputPreview(session, esc) +
+    (!done
+      ? '<details class="exec-debug-details"><summary>Source code and captured variables</summary>' +
+        snippet +
+        states +
+        '</details>'
+      : '') +
     (result.total > n
       ? '<p class="muted exec-limit">The first ' +
         n +
@@ -666,7 +569,7 @@ export function workedExecutionView(sample, question, esc, btn) {
     format(sample.input) +
     '</div><div><small>COMPUTED OUTPUT</small>' +
     format(sample.output) +
-    '</div></div><p>Follow these values captured by an actual run of the reference C++ solution. Each checkpoint shows the algorithm’s state alongside the code that is executing.</p><ol class="coach-trace-reference">' +
+    '</div></div><p>Follow the real C++ execution. Each checkpoint describes what happens and why it matters for this solution.</p><ol class="coach-trace-reference">' +
     sample.checkpoints
       .map(
         (checkpoint) =>

@@ -67,8 +67,8 @@ export async function executeTrace(module, id, input) {
     end++
   if (end - result >= 8_000_000 || end === bytes.length)
     throw Error('The trace result exceeded the sample size limit.')
-  const [output, frames, total] = JSON.parse(
+  const [output, frames, total, structure] = JSON.parse(
     new TextDecoder().decode(bytes.subarray(result, end)),
   )
-  return { output, frames, total }
+  return { output, frames, total, structure }
 }

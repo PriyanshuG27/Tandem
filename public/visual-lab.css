@@ -1,0 +1,858 @@
+/* Interactive execution workspace. The diagram is driven by captured C++ state. */
+.visual-lab {
+  --viz-edge: color-mix(in srgb, var(--muted) 67%, var(--line));
+  --viz-focus: var(--accent);
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--line));
+  border-radius: 17px;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--raised) 95%, var(--accent)),
+    var(--raised)
+  );
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--bg) 34%, transparent);
+  overflow: hidden;
+}
+.viz-heading,
+.viz-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.viz-heading small {
+  color: var(--muted);
+  font-size: 0.64rem;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+}
+.viz-heading h3 {
+  font-size: 1.22rem;
+  margin: 3px 0 0;
+  letter-spacing: -0.035em;
+}
+.viz-toolbar {
+  min-height: 36px;
+}
+.viz-segment {
+  display: flex;
+  padding: 3px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  gap: 3px;
+}
+.viz-segment button {
+  padding: 7px 10px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 570;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    transform 0.2s;
+}
+.viz-segment button[aria-pressed='true'] {
+  background: var(--raised);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  color: var(--fg);
+  box-shadow: 0 2px 8px #0001;
+  padding: 6px 9px;
+}
+.viz-tools {
+  display: flex;
+  gap: 5px;
+}
+.viz-tools button,
+.viz-display {
+  font-size: 0.78rem;
+  padding: 7px 10px;
+  min-width: 33px;
+}
+.viz-lane-label {
+  margin: 0 !important;
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.viz-lane-label select {
+  margin: 0 !important;
+  max-width: 200px;
+  padding: 7px;
+  font-size: 0.76rem;
+  background: var(--surface);
+  border-radius: 8px;
+}
+.viz-legend {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.65rem;
+  color: var(--muted);
+  margin-left: auto;
+}
+.viz-legend i {
+  border-radius: 4px;
+  width: 9px;
+  height: 9px;
+  display: inline-block;
+  background: var(--accent);
+}
+.viz-legend i:nth-of-type(2) {
+  background: var(--success);
+  margin-left: 5px;
+}
+.viz-viewport {
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  position: relative;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(
+        circle,
+        color-mix(in srgb, var(--muted) 18%, transparent) 0.7px,
+        transparent 0.85px
+      )
+      0 0/16px 16px,
+    var(--surface);
+  box-shadow: inset 0 0 22px color-mix(in srgb, var(--bg) 23%, transparent);
+}
+.graph-viewport {
+  max-height: 325px;
+  min-height: 182px;
+}
+.viz-graph {
+  display: block;
+  max-width: none;
+  margin: auto;
+  overflow: visible;
+  font-family: inherit;
+  user-select: none;
+}
+.viz-edge {
+  transition: opacity 0.2s;
+}
+.viz-edge path {
+  fill: none;
+  stroke: var(--viz-edge);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition:
+    stroke 0.22s,
+    stroke-width 0.22s;
+}
+.viz-edge text {
+  font-size: 11px;
+  fill: var(--muted);
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3.3px;
+  stroke-linejoin: round;
+  text-anchor: middle;
+}
+.viz-edge.edge-selected path {
+  stroke: var(--accent);
+  stroke-width: 2.7;
+}
+.viz-edge.edge-selected text {
+  fill: var(--fg);
+}
+.viz-arrowhead {
+  fill: var(--viz-edge);
+  stroke: none;
+}
+.viz-node {
+  cursor: pointer;
+  outline: none;
+  touch-action: none;
+}
+.viz-node-face {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.viz-node-circle {
+  fill: var(--raised);
+  stroke: var(--line);
+  stroke-width: 1.7;
+  transition:
+    fill 0.23s,
+    stroke 0.23s,
+    stroke-width 0.23s;
+  filter: drop-shadow(0 2px 5px color-mix(in srgb, var(--bg) 40%, transparent));
+}
+.viz-halo {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 1.8;
+  transition:
+    fill 0.2s,
+    stroke 0.2s;
+}
+.viz-node.is-active .viz-node-circle {
+  fill: color-mix(in srgb, var(--accent) 20%, var(--raised));
+  stroke: var(--accent);
+  stroke-width: 2.1;
+}
+.viz-node.is-active .viz-halo {
+  fill: color-mix(in srgb, var(--accent) 10%, transparent);
+  stroke: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.viz-node.is-selected .viz-node-circle,
+.viz-node:focus-visible .viz-node-circle {
+  stroke: var(--success);
+  stroke-width: 3;
+}
+.viz-node.is-selected .viz-halo,
+.viz-node:focus-visible .viz-halo {
+  stroke: var(--success);
+  fill: color-mix(in srgb, var(--success) 10%, transparent);
+}
+.viz-node.is-muted {
+  opacity: 0.46;
+}
+.viz-node:hover .viz-node-circle {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.viz-value {
+  fill: var(--fg);
+  font-size: 12px;
+  font-weight: 650;
+  pointer-events: none;
+}
+.viz-node-ref {
+  fill: var(--accent);
+  font-size: 11px;
+  font-weight: 650;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3px;
+  pointer-events: none;
+}
+.viz-node-status {
+  fill: var(--muted);
+  font-family: Consolas, monospace;
+  font-size: 10px;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3px;
+  pointer-events: none;
+}
+.viz-inspector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 12px;
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 11px;
+  background: var(--surface);
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.viz-inspector strong {
+  color: var(--fg);
+  font-size: 0.82rem;
+}
+.viz-note {
+  font-size: 0.67rem;
+  color: var(--muted);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.data-viewport {
+  max-height: 325px;
+  padding: 15px;
+  min-height: 105px;
+  display: flex;
+  align-items: center;
+}
+.viz-array {
+  display: flex;
+  gap: 9px;
+  align-items: stretch;
+  width: max-content;
+  min-width: min-content;
+  padding: 4px;
+}
+.viz-matrix {
+  display: grid;
+  gap: 6px;
+  align-items: start;
+}
+.viz-matrix-row {
+  display: flex;
+  gap: 6px;
+}
+.viz-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  position: relative;
+  min-width: 50px;
+  min-height: 63px;
+  flex: none;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--raised);
+  box-shadow: 0 3px 8px #0001;
+  transition:
+    border-color 0.2s,
+    background 0.2s,
+    transform 0.2s;
+  line-height: 1.2;
+  font-family: Consolas, monospace;
+  white-space: nowrap;
+}
+.viz-cell strong {
+  font-size: 1.06rem;
+  font-weight: 620;
+  letter-spacing: -0.03em;
+}
+.viz-cell-index {
+  font-size: 0.64rem;
+  color: var(--muted);
+  line-height: 1.1;
+}
+.viz-cell-ref {
+  font-size: 0.62rem;
+  color: var(--accent);
+}
+.viz-cell.is-active {
+  background: color-mix(in srgb, var(--accent) 14%, var(--raised));
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.viz-cell.is-changed {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, var(--raised));
+  animation: viz-cell-flash 0.38s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.viz-cell.is-selected,
+.viz-cell:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.viz-cell:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+}
+.viz-cell:active {
+  transform: scale(0.96);
+}
+.viz-matrix .viz-cell {
+  min-width: 43px;
+  min-height: 45px;
+  padding: 6px 8px;
+}
+.viz-matrix .viz-cell strong {
+  font-size: 0.83rem;
+}
+.viz-bar-cell {
+  min-width: 42px;
+  height: 155px;
+  justify-content: flex-end;
+  padding: 6px 7px;
+}
+.viz-bar-track {
+  height: 104px;
+  width: 25px;
+  display: flex;
+  align-items: end;
+  position: relative;
+  background: color-mix(in srgb, var(--line) 45%, transparent);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.viz-bar-track i {
+  height: var(--bar);
+  width: 100%;
+  border-radius: 5px 5px 2px 2px;
+  background: var(--accent);
+  transform-origin: bottom;
+  animation: viz-bar-enter 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.viz-bar-track i.negative {
+  background: var(--warning);
+}
+.viz-bar-cell strong {
+  font-size: 0.88rem;
+}
+.viz-empty {
+  padding: 16px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.viz-call-stack {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
+}
+.viz-call-stack > small {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 620;
+  margin-right: 3px;
+}
+.viz-call-stack span {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font-family: Consolas, monospace;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 6px 8px;
+  font-size: 0.73rem;
+  background: var(--surface);
+  font-weight: 550;
+}
+.viz-call-stack span.current {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, var(--surface));
+  color: var(--fg);
+}
+.viz-call-stack span em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 0.65rem;
+}
+.viz-call-stack > b {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.exec-tutor {
+  position: relative;
+  margin: 0;
+  display: grid;
+  gap: 7px;
+  padding: 15px 17px;
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--accent) 9%, var(--raised)),
+    var(--raised) 70%
+  );
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
+  border-radius: 14px;
+  overflow: hidden;
+}
+.tutor-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 640;
+}
+.exec-tutor h3 {
+  font-size: 1.17rem;
+  line-height: 1.25;
+  letter-spacing: -0.027em;
+  margin: 0;
+  font-weight: 670;
+}
+.exec-tutor > p {
+  font-size: 0.91rem;
+  line-height: 1.64;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.tutor-why {
+  display: grid;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  margin-top: 4px;
+}
+.tutor-why strong,
+.tutor-change strong {
+  font-size: 0.73rem;
+  color: var(--muted);
+  font-weight: 650;
+}
+.tutor-why p,
+.tutor-change span {
+  font-size: 0.83rem;
+  line-height: 1.55;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.tutor-change {
+  display: grid;
+  gap: 4px;
+  padding: 9px 11px;
+  border-left: 2px solid var(--success);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--success) 7%, var(--surface));
+}
+.exec-prediction {
+  padding: 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  display: grid;
+  gap: 7px;
+}
+.exec-prediction strong {
+  font-size: 0.87rem;
+}
+.exec-prediction p {
+  line-height: 1.5;
+  font-size: 0.83rem;
+}
+.exec-prediction textarea {
+  width: 100%;
+  min-width: 0;
+}
+.exec-prediction button {
+  justify-self: start;
+}
+.exec-prediction small {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.exec-debug-details {
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 10px 12px;
+  background: var(--raised);
+  min-width: 0;
+  overflow: hidden;
+}
+.exec-debug-details summary {
+  font-size: 0.79rem;
+  color: var(--muted);
+  font-weight: 620;
+  cursor: pointer;
+  padding: 3px 0;
+}
+.exec-debug-details[open] summary {
+  margin-bottom: 10px;
+  color: var(--fg);
+}
+.exec-debug-details .exec-source {
+  margin-bottom: 9px;
+}
+.exec-result > strong {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 0.86rem;
+  font-family: inherit;
+}
+.exec-frame {
+  gap: 10px;
+}
+.exec-controls {
+  gap: 5px;
+}
+.exec-controls .btn,
+.exec-controls .primary {
+  font-size: 0.72rem;
+  padding: 8px;
+}
+.exec-progress {
+  height: 5px;
+}
+.exec-dialog {
+  grid-template-columns: minmax(225px, 0.53fr) minmax(0, 1.4fr);
+  gap: 18px;
+}
+dialog:has(.exec-dialog) {
+  width: min(1220px, calc(100vw - 26px));
+  max-width: 1220px;
+  padding: 22px;
+  max-height: 94dvh;
+}
+.exec-editor {
+  position: sticky;
+  top: 0;
+  background: var(--raised);
+}
+@keyframes viz-cell-flash {
+  from {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--success) 20%, transparent);
+    transform: scale(0.96);
+  }
+  to {
+    box-shadow: 0 3px 8px #0001;
+    transform: none;
+  }
+}
+@keyframes viz-bar-enter {
+  from {
+    transform: scaleY(0.1);
+    opacity: 0.55;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+@media (max-width: 760px) {
+  dialog:has(.exec-dialog) {
+    width: calc(100vw - 14px);
+    padding: 13px;
+    max-height: 94dvh;
+  }
+  .exec-dialog {
+    grid-template-columns: 1fr;
+    gap: 13px;
+  }
+  .exec-editor {
+    position: relative;
+    top: auto;
+  }
+  .visual-lab {
+    padding: 11px;
+    gap: 9px;
+  }
+  .viz-heading h3 {
+    font-size: 1.04rem;
+  }
+  .viz-toolbar {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .viz-legend {
+    justify-content: flex-start;
+    margin-left: 0;
+    font-size: 0.59rem;
+  }
+  .viz-lane-label select {
+    max-width: 165px;
+  }
+  .graph-viewport {
+    max-height: 260px;
+  }
+  .data-viewport {
+    padding: 10px;
+  }
+  .viz-cell {
+    min-width: 42px;
+    padding: 6px 8px;
+    min-height: 54px;
+  }
+  .exec-tutor {
+    padding: 12px;
+  }
+  .exec-tutor > p {
+    font-size: 0.86rem;
+  }
+  .exec-tutor h3 {
+    font-size: 1.05rem;
+  }
+  .exec-controls .btn,
+  .exec-controls .primary {
+    font-size: 0.65rem;
+    padding: 6px 7px;
+  }
+  .viz-tools button {
+    font-size: 0.73rem;
+    padding: 5px 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .viz-cell,
+  .viz-bar-track i,
+  .viz-node-circle,
+  .viz-halo,
+  .viz-edge path {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.viz-node.is-visited:not(.is-active) .viz-node-circle {
+  stroke: var(--success);
+  fill: color-mix(in srgb, var(--success) 8%, var(--raised));
+}
+.viz-edge.edge-referenced path {
+  stroke: var(--accent);
+  stroke-width: 2.3;
+  stroke-dasharray: 5 3;
+}
+.viz-edge.edge-referenced text {
+  fill: var(--accent);
+}
+/* Keep the diagram and explanation together in a laptop-sized viewport. */
+dialog:has(.exec-dialog) > .between:first-child {
+  position: sticky;
+  top: -22px;
+  z-index: 5;
+  padding: 10px 0;
+  background: var(--raised);
+  margin: 0 0 9px;
+}
+.exec-editor {
+  top: 48px;
+}
+.exec-editor p,
+.exec-tutor > p,
+.tutor-why p,
+.exec-prediction p,
+.exec-frame > p {
+  margin: 0;
+}
+.exec-tutor {
+  padding: 12px 15px;
+  gap: 6px;
+}
+.exec-tutor h3 {
+  font-size: 1.08rem;
+}
+.exec-tutor > p {
+  font-size: 0.87rem;
+  line-height: 1.52;
+}
+.tutor-why {
+  padding-top: 6px;
+  margin-top: 2px;
+  gap: 3px;
+}
+.tutor-why p,
+.tutor-change span {
+  font-size: 0.79rem;
+  line-height: 1.45;
+}
+.tutor-change {
+  padding: 7px 10px;
+  gap: 3px;
+}
+.visual-lab {
+  padding: 13px;
+  gap: 8px;
+}
+.viz-heading h3 {
+  font-size: 1.1rem;
+}
+.viz-toolbar {
+  min-height: 30px;
+}
+.graph-viewport {
+  max-height: 320px;
+}
+.exec-prediction {
+  padding: 10px 12px;
+}
+.viz-inspector {
+  min-height: 32px;
+  padding: 7px 10px;
+}
+.viz-note {
+  font-size: 0.65rem;
+}
+.exec-frame-header h3 {
+  margin: 2px 0 0;
+}
+.exec-frame {
+  gap: 9px;
+}
+.viz-node-status {
+  font-size: 9px;
+}
+.viz-value {
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  dialog:has(.exec-dialog) > .between:first-child {
+    top: -13px;
+    padding: 8px 0;
+    margin-bottom: 7px;
+  }
+  .exec-editor {
+    top: auto;
+  }
+  .visual-lab {
+    padding: 10px;
+  }
+  .exec-tutor {
+    padding: 10px 12px;
+  }
+  .exec-tutor > p {
+    font-size: 0.82rem;
+  }
+  .graph-viewport {
+    max-height: 265px;
+  }
+  .viz-heading h3 {
+    font-size: 1.02rem;
+  }
+}
+.viz-pointer-label {
+  font-size: 0.63rem;
+  font-weight: 650;
+  color: var(--accent);
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
+  animation: viz-pointer-enter 0.22s var(--studio-tactile) both;
+}
+.viz-frontier {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: auto;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
+}
+.viz-frontier-label {
+  font-size: 0.68rem;
+  color: var(--muted);
+  font-weight: 620;
+}
+.viz-frontier-items {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.viz-frontier-items > span {
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  font-family: Consolas, monospace;
+  font-size: 0.71rem;
+  animation: viz-pointer-enter 0.25s var(--studio-ease) both;
+}
+.viz-frontier-items > span.first {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+@keyframes viz-pointer-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .viz-frontier-items > span,
+  .viz-pointer-label {
+    animation: none !important;
+  }
+}

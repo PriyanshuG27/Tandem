@@ -20,6 +20,12 @@
   const valid = value => Object.hasOwn(themes, value)
   const read = key => { try { return localStorage.getItem(key) } catch { return null } }
   const write = (key, value) => { try { localStorage.setItem(key, value) } catch {} }
+  const motionKey='tandem:motion'
+  const motionOptions={full:'Expressive',calm:'Calm',reduced:'Reduced'}
+  let motion=read(motionKey);if(!Object.hasOwn(motionOptions,motion))motion='full'
+  root.dataset.motion=motion
+  const reduced=()=>motion==='reduced'||matchMedia('(prefers-reduced-motion: reduce)').matches
+  function chooseMotion(value){if(!Object.hasOwn(motionOptions,value))return;motion=value;root.dataset.motion=value;write(motionKey,value);document.querySelectorAll('[data-motion-choice]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.motionChoice===value)));if(reduced())clearReveal()}
   let theme = read(preferenceKey)
   if (!valid(theme)) theme = 'dark'
   let lastDark = read(preferenceKey + ':dark')
@@ -48,7 +54,7 @@
   function picker() {
     return '<section class="theme-settings" aria-label="Appearance"><h3>Appearance</h3><p class="muted">Choose your theme. Changes apply instantly on this device.</p><div class="theme-options">' + Object.entries(themes).map(([key, option]) =>
       '<button type="button" class="theme-option" data-theme-choice="' + key + '" aria-pressed="' + (key === theme) + '"><span class="theme-preview theme-preview-' + key + '" aria-hidden="true"><i></i><b>Aa</b><em></em><small></small></span><span class="theme-name">' + option.name + '<span class="theme-selected" aria-hidden="true">✓</span></span></button>'
-    ).join('') + '</div></section>'
+    ).join('') + '</div><div class="theme-motion"><div><h3>Interface motion</h3><p class="muted">Choose how much movement you want while studying.</p></div><div class="motion-options">'+Object.entries(motionOptions).map(([key,label])=>'<button type="button" data-motion-choice="'+key+'" aria-pressed="'+(key===motion)+'">'+label+'</button>').join('')+'</div></div></section>'
   }
   let themeTransition = null
   let pendingTheme = null
@@ -60,9 +66,9 @@
     for (const key of ['--theme-x','--theme-y','--theme-radius']) root.style.removeProperty(key)
   }
 
-  function toggleTheme(button) {
-    const value = themes[pendingTheme || theme].mode === 'dark' ? lastLight : lastDark
-    if (themeTransition || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  function revealTheme(value,button) {
+    if(value===theme&&!themeTransition)return
+    if (themeTransition || !document.startViewTransition || reduced()) {
       clearReveal()
       applyTheme(value, true)
       return
@@ -86,13 +92,14 @@
     })
   }
 
+  function toggleTheme(button){revealTheme(themes[pendingTheme||theme].mode==='dark'?lastLight:lastDark,button)}
   window.TandemTheme = { picker }
   applyTheme(theme)
   document.addEventListener('click', event => {
+    const motionChoice=event.target.closest('[data-motion-choice]');if(motionChoice){chooseMotion(motionChoice.dataset.motionChoice);return}
     const choice = event.target.closest('[data-theme-choice]')
     if (choice) {
-      clearReveal()
-      applyTheme(choice.dataset.themeChoice, true)
+      revealTheme(choice.dataset.themeChoice,choice)
       return
     }
     const toggle = event.target.closest('[data-theme-toggle]')

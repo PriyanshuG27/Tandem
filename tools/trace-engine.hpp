@@ -32,23 +32,67 @@
 #include <vector>
 using namespace std;
 
+// Register live judge nodes so a checkpoint can include its actual links. The
+// identifier is assigned once per object lifetime, even if an address is
+// reused.
+namespace structure {
+enum class Kind { List, Tree, Generic };
+struct Entry {
+  const void *address;
+  Kind kind;
+  int id;
+};
+inline map<int, Entry> live;
+inline unordered_map<const void *, int> ids;
+inline int nextId = 0;
+inline void add(const void *p, Kind kind) {
+  int id = ++nextId;
+  live.emplace(id, Entry{p, kind, id});
+  ids[p] = id;
+}
+inline void remove(const void *p) {
+  auto it = ids.find(p);
+  if (it != ids.end()) {
+    live.erase(it->second);
+    ids.erase(it);
+  }
+}
+inline int id(const void *p) {
+  auto it = ids.find(p);
+  return it == ids.end() ? 0 : it->second;
+}
+inline void reset() {
+  live.clear();
+  ids.clear();
+  nextId = 0;
+}
+} // namespace structure
 struct ListNode {
   int val;
   ListNode *next;
-  ListNode(int v = 0, ListNode *p = nullptr) : val(v), next(p) {}
+  ListNode(int v = 0, ListNode *p = nullptr) : val(v), next(p) {
+    structure::add(this, structure::Kind::List);
+  }
+  ~ListNode() { structure::remove(this); }
 };
 struct TreeNode {
   int val;
   TreeNode *left, *right;
   TreeNode(int v = 0, TreeNode *l = nullptr, TreeNode *r = nullptr)
-      : val(v), left(l), right(r) {}
+      : val(v), left(l), right(r) {
+    structure::add(this, structure::Kind::Tree);
+  }
+  ~TreeNode() { structure::remove(this); }
 };
 struct Node {
   int val;
   Node *left = nullptr, *right = nullptr, *next = nullptr, *random = nullptr;
   vector<Node *> children, neighbors;
-  Node(int v = 0) : val(v) {}
-  Node(int v, vector<Node *> c) : val(v), children(c), neighbors(c) {}
+  Node(int v = 0) : val(v) { structure::add(this, structure::Kind::Generic); }
+  Node(int v, vector<Node *> c) : val(v), children(c), neighbors(c) {
+    structure::add(this, structure::Kind::Generic);
+  }
+  ~Node() { structure::remove(this); }
 };
 struct Employee {
   int id, importance;
@@ -374,15 +418,81 @@ struct Adapter<priority_queue<T, C, Compare>> : true_type {};
 template <class T, class = void> struct Front : false_type {};
 template <class T>
 struct Front<T, void_t<decltype(declval<T>().front())>> : true_type {};
-inline unordered_map<uintptr_t, int> pointerLabels;
 inline string pointerName(const void *p) {
   if (!p)
     return "null";
-  auto key = reinterpret_cast<uintptr_t>(p);
-  auto i = pointerLabels.find(key);
-  if (i == pointerLabels.end())
-    i = pointerLabels.emplace(key, pointerLabels.size() + 1).first;
-  return "node#" + to_string(i->second);
+  int id = structure::id(p);
+  return id ? "node#" + to_string(id) : "unregistered node";
+}
+// A bounded structural snapshot uses stable node identifiers and typed edges.
+// It reads only registered, still-live objects; no pointer traversal is needed.
+inline Json structureSnapshot() {
+  vector<Json> nodes;
+  size_t edgeCount = 0;
+  for (const auto &[id, entry] : structure::live) {
+    if (nodes.size() >= 100)
+      break;
+    vector<Json> edges;
+    auto link = [&](const char *label, const void *target) {
+      int other = structure::id(target);
+      if (other && edgeCount < 600) {
+        edges.emplace_back(vector<Json>{Json(label), Json(double(other))});
+        ++edgeCount;
+      }
+    };
+    int val = 0;
+    const char *kind = "node";
+    if (entry.kind == structure::Kind::List) {
+      auto p = static_cast<const ListNode *>(entry.address);
+      kind = "list";
+      val = p->val;
+      link("next", p->next);
+    } else if (entry.kind == structure::Kind::Tree) {
+      auto p = static_cast<const TreeNode *>(entry.address);
+      kind = "tree";
+      val = p->val;
+      link("left", p->left);
+      link("right", p->right);
+    } else {
+      auto p = static_cast<const Node *>(entry.address);
+      val = p->val;
+      link("left", p->left);
+      link("right", p->right);
+      link("next", p->next);
+      link("random", p->random);
+      for (auto child : p->children)
+        link("child", child);
+      for (auto neighbor : p->neighbors)
+        link("neighbor", neighbor);
+    }
+    nodes.emplace_back(vector<Json>{Json(double(id)), Json(kind),
+                                    Json(double(val)), Json(move(edges))});
+  }
+  return Json(
+      vector<Json>{Json(move(nodes)), Json(double(structure::live.size()))});
+}
+struct CallEntry {
+  const char *name;
+  int line;
+  int id;
+};
+inline vector<CallEntry> calls;
+inline int nextCallId = 0;
+struct TraceScope {
+  TraceScope(const char *name, int line) {
+    calls.push_back({name, line, ++nextCallId});
+  }
+  ~TraceScope() { calls.pop_back(); }
+};
+inline Json callSnapshot() {
+  vector<Json> out;
+  size_t start = calls.size() > 16 ? calls.size() - 16 : 0;
+  for (size_t i = start; i < calls.size(); ++i) {
+    const auto &c = calls[i];
+    out.emplace_back(
+        vector<Json>{Json(c.name), Json(double(c.line)), Json(double(c.id))});
+  }
+  return Json(move(out));
 }
 template <class T> struct Bitset : false_type {};
 template <size_t N> struct Bitset<bitset<N>> : true_type {};
@@ -595,14 +705,17 @@ inline bool canRecord() {
   ++stepCount;
   return frames.size() < 240;
 }
-inline void record(int line, initializer_list<pair<const char *, Json>> vars) {
+inline void record(int line, initializer_list<pair<const char *, Json>> vars,
+                   const char *phase = "before") {
   vector<Json> v;
   for (auto &[key, x] : vars) {
     if (x.kind == Json::String && x.str == "<internal>")
       continue;
     v.emplace_back(vector<Json>{Json(key), x});
   }
-  frames.emplace_back(vector<Json>{Json(double(line)), Json(move(v))});
+  frames.emplace_back(vector<Json>{Json(double(line)), Json(move(v)),
+                                   structureSnapshot(), Json(phase),
+                                   callSnapshot()});
 }
 inline void operation(const string &name, const Json &args,
                       const Json &output) {
@@ -612,7 +725,8 @@ inline void operation(const string &name, const Json &args,
         Json(0.0),
         Json(vector<Json>{Json(vector<Json>{Json("operation"), Json(name)}),
                           Json(vector<Json>{Json("arguments"), args}),
-                          Json(vector<Json>{Json("returned"), output})})});
+                          Json(vector<Json>{Json("returned"), output})}),
+        structureSnapshot(), Json("operation"), callSnapshot()});
 }
 } // namespace engine
 inline int guess(int m) {
