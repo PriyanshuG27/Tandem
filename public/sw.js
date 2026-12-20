@@ -9,6 +9,8 @@ self.addEventListener('fetch',event=>{
  if(!paths.has(url.pathname))return
  event.respondWith((async()=>{
  const cache=await caches.open(CACHE)
+ // The WASM file is immutable within this versioned cache and is relatively large.
+ if(url.pathname==='/trace-engine.wasm'){const cached=await cache.match(url.pathname);if(cached)return cached}
  try{
  const response=await fetch(event.request)
  if(response.ok)await cache.put(url.pathname,response.clone())

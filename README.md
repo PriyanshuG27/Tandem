@@ -43,3 +43,10 @@ The recovery code is still required after a new offline browser session. Keep th
 ## Checks
 
 Run npm test and npm run build. Tests exercise browser Web Crypto, the PostgreSQL adapter using an in-memory SQLite stand-in, encrypted data isolation, authenticated decryption, invitation rotation, partner reveal rules, recovery, and legacy conversion. Verify create, join, private notes, recovery, and logout in separate browser profiles after deploying.
+
+
+## Browser C++ visualiser
+
+All 515 published solutions have small editable example inputs. The local runner executes instrumented C++ in an isolated WebAssembly worker, with a bounded memory and run time. The lesson checkpoints and sample outputs are generated from actual execution. Once loaded, the runner can also run without a connection.
+
+`npm test` exercises every adapter and additional custom inputs. The WebAssembly binary and generated examples are committed for Vercel builds. To rebuild them after changing a reference solution, install Python's `tree-sitter` and `tree-sitter-cpp` packages, extract the [WASI SDK](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-20), set `WASI_SDK` to its directory, and run `npm run build:traces`. This also compares the instrumented output against uninstrumented solutions.

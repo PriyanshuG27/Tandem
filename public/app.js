@@ -1,3 +1,4 @@
+import {runTrace,cancelTrace,validateTraceInput,traceDialogView,traceFrameView,workedExecutionView} from './trace-ui.js'
 import {extraExamples,extraParameter,extraInputLabel} from './extra-traces.js'
 import icons from './icons.js'
 import {trace,examples} from './trace.js'
@@ -55,7 +56,7 @@ if(!rows[id])id=560
 if(!L[id]||id!==560){tab='Practice';step=0}
 S.records??={};S.notes??={};S.mocks??={};S.chat??=[];S.az??={}
 const legacyClockKeys=new Map()
-let journalMode='all',recapOffset=0,positionTimer=null,practiceOpen=false
+let journalMode='all',recapOffset=0,positionTimer=null,practiceOpen=false,chartMode='attempts'
 const currentPractice=()=>practiceOpen&&S.practice?.active?S.practice:null
 const me=()=>U.name==='Learner'?'You':U.name,latest=(i,r=S.records)=>r?.[i]?.at(-1),done=i=>!!latest(i)&&latest(i).result!=='Stuck'
 const inviteCode=()=>U.hasInvite?U.vault.pairing?.code||null:null
@@ -118,9 +119,10 @@ function openCommand(){
  const input=$('#command-input');input.setAttribute('aria-activedescendant','command-0');input.focus()
 }
 function shell(body){
-const moving=['.nav-indicator','.tab-indicator'];const before=moving.map(selector=>$(selector)?.getBoundingClientRect());
+const moving=['.nav-indicator','.tab-indicator','.chart-indicator'];const before=moving.map(selector=>$(selector)?.getBoundingClientRect());
 const previousMetrics=new Map([...document.querySelectorAll('[data-roll]')].map(el=>[el.dataset.roll,Number(el.textContent)]))
 const previousPage=document.body.dataset.view
+const previousGoal=$('.daily-ring')?.style.getPropertyValue('--ring-value')
 const previousPlan=new Map(previousPage==='today'&&page==='today'?[...document.querySelectorAll('.plan-item')].map(el=>[el.dataset.a,{rect:el.getBoundingClientRect(),done:!!el.querySelector('.is-done')} ]):[])
 const previousBars=new Map(previousPage==='today'&&page==='today'?[...document.querySelectorAll('.chart-column')].map(el=>[el.dataset.a,el.querySelector('.chart-track i').getBoundingClientRect().height]):[])
 const focusedControl=document.activeElement?.closest('#app [data-a]');const focusKey=focusedControl?.matches(':focus-visible')?focusedControl.dataset.a:null
@@ -138,8 +140,13 @@ if(motionAllowed()){for(const el of document.querySelectorAll('[data-roll]')){co
 tick();if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
  moving.forEach((selector,index)=>{const marker=$(selector),previous=before[index];if(!marker||!previous?.width)return;const next=marker.getBoundingClientRect();if(!next.width||!next.height)return;const x=previous.x-next.x,y=previous.y-next.y;if(Math.abs(x)+Math.abs(y)<1&&Math.abs(previous.width-next.width)<1)return;marker.animate([{transform:'translate('+x+'px,'+y+'px) scale('+previous.width/next.width+','+previous.height/next.height+')'},{transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.85,.3,1)'})})
 }
+if(motionAllowed()&&previousPage!==page&&page==='today'){
+ const cards=[...document.querySelectorAll('.dashboard-top>section,.dashboard-stats>button,.dashboard-grid .study-section,.dashboard-grid .dashboard-card')]
+ cards.forEach((card,i)=>{card.animate([{opacity:.15,transform:'translateY(14px) scale(.985)'},{opacity:1,transform:'none'}],{duration:450,delay:Math.min(i*45,180),easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'})})
+}
 if(previousPage===page&&focusKey&&!modal.open){const target=[...app.querySelectorAll('[data-a]')].find(el=>el.dataset.a===focusKey);target?.focus({preventScroll:true})}
 if(motionAllowed()&&previousPage==='today'&&page==='today'){
+ const goal=$('.daily-ring'),nextGoal=goal?.style.getPropertyValue('--ring-value');if(goal&&previousGoal&&nextGoal&&previousGoal!==nextGoal)goal.animate([{'--ring-display':previousGoal},{'--ring-display':nextGoal}],{duration:650,easing:'cubic-bezier(.16,1,.3,1)'})
  for(const item of document.querySelectorAll('.plan-item')){
   const old=previousPlan.get(item.dataset.a),now=item.getBoundingClientRect()
   if(old){const dy=old.rect.y-now.y;if(Math.abs(dy)>1)item.animate([{transform:'translateY('+dy+'px)'},{transform:'none'}],{duration:360,easing:'cubic-bezier(.18,.8,.22,1)'})
@@ -158,6 +165,32 @@ function pair(){
 return '<div class="pair"><div>'+avatar(me())+'<b>'+esc(me())+'</b></div>'+status(latest(id))+'</div>'+(peer?'<div class="pair"><div>'+avatar(peer.name,'second')+'<b>'+esc(peer.name)+'</b></div>'+status(latest(id,peer.records))+'</div>':btn('invite','Add your study partner','UserRoundPlus','addpeer'))
 }
 const guides=new Map(),coachSessions=new Map(),manualDrafts=new Map()
+let traceCatalogPromise,liveExecution,traceClock
+const loadTraceCatalog=()=>traceCatalogPromise??=fetch('trace-catalog.json').then(r=>{if(!r.ok)throw Error('The example catalog could not load.');return r.json()}).catch(error=>{traceCatalogPromise=null;throw error})
+let traceSamples={}
+// The small, precomputed examples are used only for reading lessons.
+const loadTraceSamples=()=>fetch('trace-samples.json').then(r=>r.ok?r.json():{}).then(samples=>{traceSamples=samples;if(page==='desk'&&tab==='Lesson'&&!modal.open)desk()}).catch(()=>{sampleRequested=false})
+function stopTracePlayback(){clearInterval(traceClock);traceClock=null;if(liveExecution)liveExecution.playing=false}
+function renderLiveFrame(){const target=$('#exec-frame');if(!liveExecution||!target)return;const focus=document.activeElement?.closest('[data-a]');const key=focus?.matches(':focus-visible')?focus.dataset.a:null,previewOpen=target.querySelector('.exec-input-preview')?.open;target.innerHTML=traceFrameView(liveExecution,L[liveExecution.id][4],esc,btn,ic);if(previewOpen&&target.querySelector('.exec-input-preview'))target.querySelector('.exec-input-preview').open=true;if(key)[...target.querySelectorAll('[data-a]')].find(el=>el.dataset.a===key)?.focus({preventScroll:true})}
+async function openExecution(){
+ stop();stopTracePlayback();const problem=id,meta=(await loadTraceCatalog())[problem];if(id!==problem||page!=='desk')return;if(!meta)throw Error('Example format unavailable.')
+ liveExecution={id:problem,meta,raw:JSON.stringify(meta.input),index:0,running:false,result:null};noteHelp(2)
+ popup('Live C++ visualiser',traceDialogView(liveExecution,meta,esc,btn));renderLiveFrame();return executeCustom()
+}
+async function executeCustom(){
+ const session=liveExecution;if(!session||session.running)return
+ stopTracePlayback();const error=$('#exec-error');error.textContent='';session.raw=$('#exec-input').value
+ let input;try{input=validateTraceInput(session.raw,session.meta)}catch(e){error.textContent=e.message;return}
+ session.input=input;session.running=true;session.result=null;session.index=0;renderLiveFrame()
+ try{const result=await runTrace(session.id,input);if(liveExecution!==session||!modal.open)return;session.result=result}
+ catch(e){if(liveExecution===session&&modal.open)error.textContent=e.message}
+ finally{if(liveExecution===session){session.running=false;renderLiveFrame()}}
+}
+function setExecutionStep(value){const session=liveExecution;if(!session?.result)return;session.index=Math.max(0,Math.min(session.result.frames.length,value));renderLiveFrame()}
+modal.addEventListener('close',()=>{if(liveExecution&&!modal.open){stopTracePlayback();cancelTrace();liveExecution=null}})
+let sampleRequested=false
+function requestTraceSamples(){if(!sampleRequested){sampleRequested=true;loadTraceSamples()}}
+
 const guideFor=problem=>{if(!guides.has(problem))guides.set(problem,lessonGuide(problem,L[problem]));return guides.get(problem)}
 function coachSession(problem=id){
  if(!coachSessions.has(problem))coachSessions.set(problem,{})
@@ -181,7 +214,7 @@ function coachRelated(q){
  const next=[...new Set([...near,...same])].slice(0,3)
  return next.length?'<h4>Apply it to related questions</h4><div class="coach-related">'+next.map(i=>btn('q:'+i,esc(rows[i][3]),'BookOpen','queue')).join('')+'</div>':''
 }
-function dryRunActions(){return '<div class="coach-actions trace-actions">'+btn('predict','Predict next step','Lightbulb','primary')+btn('manualTrace','My own dry run','NotebookPen','btn')+'</div>'}
+function dryRunActions(){return '<div class="coach-actions trace-actions">'+btn('execOpen','Run custom C++ input','Code','primary')+btn('predict','Predict next step','Lightbulb','primary')+btn('manualTrace','My own dry run','NotebookPen','btn')+'</div>'}
 function openPrediction(reveal=false){
  stop();const modelSteps=model().steps,session=coachSession(),currentStep=reveal?session.predictionStep:(step>=modelSteps.length-1?-1:step),target=currentStep+1
  if(target>=modelSteps.length)return
@@ -244,7 +277,7 @@ return '<div class="stage"><div class="between"><small>'+title.toUpperCase()+'</
 function timeline(){return '<h3>Step notes</h3><div class="steps">'+model().steps.map((s,i)=>'<button data-a="step:'+i+'" class="'+(step===i?'chosen':'')+'"><span>'+String(i+1).padStart(2,'0')+'</span>'+esc(s.label)+'</button>').join('')+'</div>'}
 function lesson(){
  const q=L[id]
- if(tab==='Visualise')return stage()
+ if(tab==='Visualise')return '<div class="exec-launch"><div><strong>Run the real C++ solution</strong><p>Change the input and inspect computed output and execution states.</p></div>'+btn('execOpen','Live visualiser','Play','primary')+'</div>'+stage()
  if(tab==='Notes')return '<div class="reading"><h2>Private notebook</h2><p>Only you can read these notes.</p><textarea id="note" rows="9" placeholder="What helped you spot this pattern?">'+esc(drafts[id]??S.notes[id])+'</textarea>'+btn('note','Save notes','Check','primary')+'</div>'
  if(!q)return '<div class="reading"><h2>Your task</h2><p>Try the problem on LeetCode. You can time and log the attempt here.</p>'+lc(id)+'</div>'
  const guide=guideFor(id),session=coachSession(),shared={question:q,guide,esc,btn,ic}
@@ -252,7 +285,7 @@ function lesson(){
  if(tab==='Hints')return hintsView({...shared,depth:hintDepth(),showHinglish:!!session.hinglish})
  if(tab==='C++')return solutionView({...shared,selected:session.line,hilite})
  if(tab==='Recall')return recallView({...shared,selected:session.choice,followupOpen:!!session.followup})
- return explanationView({...shared,related:coachRelated(q)})
+ requestTraceSamples();return explanationView({...shared,related:coachRelated(q),concrete:workedExecutionView(traceSamples[id],q,esc,btn)})
 }
 function history(i,r=S.records){return (r[i]||[]).slice().reverse().map(a=>'<div class="entry">'+status(a)+' <small>'+when(a.time)+'</small><p>'+esc(a.approach)+'</p>'+(a.cpp?'<details><summary>View code</summary><pre>'+esc(a.cpp)+'</pre></details>':'')+'</div>').join('')||'<p class="muted">No attempts yet.</p>'}
 function desk(){
@@ -404,13 +437,19 @@ function showHeat(key){
 }
 function todayDashboard(){
  const [,topic,core,extra,tip]=D.days[day-1],plan=currentPlan(),activity=activityByDay(S.records),today=localDay(),streakDays=streak(activity).current
- const recent=Array.from({length:7},(_,index)=>{const key=shiftDay(today,index-6);return {key,count:activity[key]?.attempts||0}}),max=Math.max(1,...recent.map(d=>d.count)),weekTotal=recent.reduce((total,d)=>total+d.count,0)
+ const completedToday=Object.values(S.records).filter(records=>records.some(a=>a.result!=='Old'&&localDay(a.time)===plan.date)).length
+ const dailyTotal=plan.target||S.studyTarget||5,dailyPercent=Math.min(100,Math.round(100*completedToday/Math.max(1,dailyTotal)))
+ const recent=Array.from({length:7},(_,index)=>{const key=shiftDay(today,index-6),attempts=activity[key]?.attempts||0;return {key,attempts,count:chartMode==='solves'?(activity[key]?.solved.size||0):attempts}}),max=Math.max(1,...recent.map(d=>d.count)),weekTotal=recent.reduce((total,d)=>total+d.count,0)
  const nextProblem=plan.items.find(item=>!(S.records[item.id]||[]).some(a=>a.result!=='Old'&&localDay(a.time)===plan.date))||plan.items[0]
  const resume=S.resume&&rows[S.resume.id]?rows[S.resume.id]:null
  const action=(key,icon,label,detail)=>'<button class="dashboard-action" data-a="'+key+'"><span class="action-icon">'+ic(icon,19)+'</span><span><strong>'+esc(label)+'</strong><small>'+esc(detail)+'</small></span>'+ic('ChevronRight',18)+'</button>'
- const stat=(label,value,caption,icon,key,id)=>'<button class="dashboard-stat" data-a="'+key+'"><div><span>'+esc(label)+'</span><i>'+ic(icon,19)+'</i></div><strong data-roll="'+id+'">'+value+'</strong><small>'+esc(caption)+'</small></button>'
- const chart='<section class="dashboard-card weekly-card"><div class="card-heading"><div><h2>Study activity</h2><p>Last 7 days</p></div>'+btn('stats','Insights','ChartNoAxesColumn','bare')+'</div><div class="chart-total"><strong data-roll="weekly-attempts">'+weekTotal+'</strong><span>'+(weekTotal===1?'attempt':'attempts')+'</span></div><div class="activity-chart">'+recent.map(d=>'<button data-a="heat:'+d.key+'" class="chart-column '+(d.key===today?'chart-today':'')+'" title="'+d.key+' · '+d.count+' attempts" aria-label="'+d.key+' · '+d.count+' attempts"><span class="chart-track"><i style="--bar-height:'+Math.round(d.count/max*100)+'%"></i><b>'+d.count+'</b></span><small>'+new Date(d.key+'T12:00:00').toLocaleDateString(undefined,{weekday:'short'})+'</small></button>').join('')+'</div></section>'
- return '<div class="dashboard-heading study-page-head"><div><small class="dashboard-date">'+new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+'</small><h1>Today’s practice</h1><p>'+ (U.name==='Learner'?'Your daily study plan.':'Welcome back, '+esc(me())+'.')+'</p></div>'+btn('map','View roadmap','Map','btn')+'</div><div class="dashboard-top"><section class="dashboard-hero"><div class="hero-copy"><span class="hero-tag">'+ic('CalendarDays',15)+' Day '+day+' of 90</span><h2>'+esc(topic)+'</h2><p>'+esc(tip)+'</p><div class="hero-actions">'+(resume?btn('resume','Continue studying','Play','primary'):nextProblem?btn('q:'+nextProblem.id,'Start today’s practice','Play','primary'):btn('bank','Browse problems','BookOpen','primary'))+btn('mixed',S.practice?.mode==='mixed'?'Resume mixed practice':'Mixed practice','Shuffle','btn')+'</div></div><div class="hero-visual" aria-hidden="true"><div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div><div class="hero-orbit orbit-three"></div><div class="hero-code"><span>&lt;</span><span>/</span><span>&gt;</span></div></div><div class="hero-progress"><span>Current day</span><div><i style="--fill:'+Math.round(day/90*100)+'%"></i></div><strong>'+day+' / 90</strong></div></section>'+chart+'</div><div class="dashboard-stats">'+stat('Completed',mycount(),'Problems in your study bank','CircleCheck','stats','dashboard-completed')+stat('Review queue',due().length,'Ready for revision','RotateCcw','review','dashboard-due')+stat('Current streak',streakDays,streakDays===1?'Day of practice':'Days of practice','TrendingUp','stats','dashboard-streak')+'</div><div class="dashboard-grid"><div class="dashboard-primary">'+adaptiveView({...context(),plan})+'<section class="study-section curriculum-card"><div class="study-section-head"><div><h2>Curriculum</h2><p class="study-help">'+esc(topic)+'</p></div>'+btn('bank','All problems','BookOpen','bare')+'</div><h3>Core · '+core.filter(done).length+' / '+core.length+'</h3>'+table(core)+(extra.length?'<h3>Optional</h3>'+table(extra):'')+'</section></div><div class="dashboard-secondary"><section class="dashboard-card quick-card"><div class="card-heading"><h2>Quick actions</h2></div>'+action(resume?'resume':nextProblem?'q:'+nextProblem.id:'bank','Play',resume?'Resume question':'Open a question',resume?resume[3]:nextProblem?rows[nextProblem.id][3]:'Browse the problem bank')+action('mixed','Shuffle','Blind mixed practice','Train pattern recognition')+action('review','RotateCcw','Spaced repetition','Revisit due questions')+action('journal','NotebookPen','Mistake journal','Review notes from attempts')+'</section><section class="dashboard-card activity-card"><div class="card-heading"><h2>Recent activity</h2>'+btn('room','Together','Users','bare')+'</div>'+loglist(5)+'</section></div></div>'
+ const stat=(label,value,caption,icon,key,id,detail)=>'<button class="dashboard-stat" data-a="'+key+'"><div><span>'+esc(label)+'</span><i>'+ic(icon,19)+'</i></div><strong data-roll="'+id+'">'+value+'</strong><small>'+esc(caption)+'</small>'+detail+'</button>'
+ const meter=(value,max)=>'<div class="metric-meter" aria-hidden="true"><i style="--metric-progress:'+Math.min(100,Math.round(value/Math.max(1,max)*100))+'%"></i></div>'
+ const weekDots='<div class="metric-days" aria-hidden="true">'+recent.map(d=>'<i class="'+(d.attempts?'active':'')+'"></i>').join('')+'</div>'
+ const unit=chartMode==='solves'?'solves':'attempts'
+ const chartSwitch='<div class="chart-switch" aria-label="Chart metric">'+['attempts','solves'].map(mode=>'<button type="button" data-a="chartMode:'+mode+'" aria-pressed="'+(mode===chartMode)+'">'+(mode===chartMode?'<i class="chart-indicator" aria-hidden="true"></i>':'')+'<span>'+(mode==='solves'?'Solved':'Attempts')+'</span></button>').join('')+'</div>'
+ const chart='<section class="dashboard-card weekly-card"><div class="card-heading"><div><h2>Study activity</h2><p>Last 7 days</p></div>'+btn('stats','Insights','ChartNoAxesColumn','bare')+'</div><div class="chart-summary"><div class="chart-total"><strong data-roll="weekly-attempts">'+weekTotal+'</strong><span>'+(weekTotal===1?unit.slice(0,-1):unit)+'</span></div>'+chartSwitch+'</div><div class="activity-chart">'+recent.map(d=>'<button data-a="heat:'+d.key+'" class="chart-column '+(d.key===today?'chart-today':'')+'" title="'+d.key+' · '+d.count+' '+unit+'" aria-label="'+d.key+' · '+d.count+' '+unit+'"><span class="chart-track"><i style="--bar-height:'+Math.round(d.count/max*100)+'%"></i><b>'+d.count+'</b></span><small>'+new Date(d.key+'T12:00:00').toLocaleDateString(undefined,{weekday:'short'})+'</small></button>').join('')+'</div></section>'
+ return '<div class="dashboard-heading study-page-head"><div><small class="dashboard-date">'+new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+'</small><h1>Today’s practice</h1><p>'+ (U.name==='Learner'?'Your daily study plan.':'Welcome back, '+esc(me())+'.')+'</p></div>'+btn('map','View roadmap','Map','btn')+'</div><div class="dashboard-top"><section class="dashboard-hero"><div class="hero-copy"><span class="hero-tag">'+ic('CalendarDays',15)+' Day '+day+' of 90</span><h2>'+esc(topic)+'</h2><p>'+esc(tip)+'</p>'+(nextProblem?'<div class="hero-next"><span>'+ic('BookOpen',15)+' Up next</span><strong>'+esc(rows[nextProblem.id][3])+'</strong></div>':'')+'<div class="hero-actions">'+(resume?btn('resume','Continue studying','Play','primary'):nextProblem?btn('q:'+nextProblem.id,'Start today’s practice','Play','primary'):btn('bank','Browse problems','BookOpen','primary'))+btn('mixed',S.practice?.mode==='mixed'?'Resume mixed practice':'Mixed practice','Shuffle','btn')+'</div></div><button class="hero-progress-orbit" data-a="stats" aria-label="'+dailyPercent+' percent of today�s plan completed"><span class="orbit-decor orbit-outer"></span><span class="orbit-decor orbit-inner"></span><span class="daily-ring" style="--ring-value:'+dailyPercent+'%"><span class="ring-center"><small>DAILY GOAL</small><strong><span data-roll="goal-completed">'+completedToday+'</span><em>/ '+dailyTotal+'</em></strong><span>'+dailyPercent+'% completed</span></span></span><span class="orbit-node"></span></button><div class="hero-progress"><span>Current day</span><div><i style="--fill:'+Math.round(day/90*100)+'%"></i></div><strong>'+day+' / 90</strong></div></section>'+chart+'</div><div class="dashboard-stats">'+stat('Completed',mycount(),'of 515 problems','CircleCheck','stats','dashboard-completed',meter(mycount(),D.bank.length))+stat('Review queue',due().length,'Ready for revision','RotateCcw','review','dashboard-due',meter(due().length,Math.max(mycount(),due().length)))+stat('Current streak',streakDays,streakDays===1?'Day of practice':'Days of practice','TrendingUp','stats','dashboard-streak',weekDots)+'</div><div class="dashboard-grid"><div class="dashboard-primary">'+adaptiveView({...context(),plan})+'<section class="study-section curriculum-card"><div class="study-section-head"><div><h2>Curriculum</h2><p class="study-help">'+esc(topic)+'</p></div>'+btn('bank','All problems','BookOpen','bare')+'</div><h3>Core · '+core.filter(done).length+' / '+core.length+'</h3>'+table(core)+(extra.length?'<h3>Optional</h3>'+table(extra):'')+'</section></div><div class="dashboard-secondary"><section class="dashboard-card quick-card"><div class="card-heading"><h2>Quick actions</h2></div>'+action(resume?'resume':nextProblem?'q:'+nextProblem.id:'bank','Play',resume?'Resume question':'Open a question',resume?resume[3]:nextProblem?rows[nextProblem.id][3]:'Browse the problem bank')+action('mixed','Shuffle','Blind mixed practice','Train pattern recognition')+action('review','RotateCcw','Spaced repetition','Revisit due questions')+action('journal','NotebookPen','Mistake journal','Review notes from attempts')+'</section><section class="dashboard-card activity-card"><div class="card-heading"><h2>Recent activity</h2>'+btn('room','Together','Users','bare')+'</div>'+loglist(5)+'</section></div></div>'
 }
 function pageBody(){
 if(page==='library')return library()
@@ -445,7 +484,7 @@ function goto(p,animate=true){
   transition.finished.catch(()=>{}).finally(()=>{if(activeTransition===transition){if(shared)shared.style.viewTransitionName='';activeShared=null;const heading=$('main h1');if(heading?.style.viewTransitionName==='question-title')heading.style.viewTransitionName='';activeTransition=null}})
  }else{activeTransition=null;render();window.scrollTo(0,0)}
 }
-function updateStep(i){step=i;if(!examples[id]){const stageEl=$('.stage');$('#lesson').innerHTML=stage();$('#steps').innerHTML=timeline();return}let target=$('.stage'),old=target.querySelector('.bracket').getBoundingClientRect(),html=document.createElement('div');html.innerHTML=stage()
+function updateStep(i){step=i;if(!examples[id]){const stageEl=$('.stage');$('#lesson').innerHTML=lesson();$('#steps').innerHTML=timeline();return}let target=$('.stage'),old=target.querySelector('.bracket').getBoundingClientRect(),html=document.createElement('div');html.innerHTML=stage()
 for(let selector of ['.tiles','.equation','.controls','.explain'])$(selector).replaceWith(html.querySelector(selector))
 $('#steps').innerHTML=timeline()
 let el=$('.bracket'),now=el.getBoundingClientRect()
@@ -568,6 +607,7 @@ let [a,val]=action.split(':'),j=Number(val)
 if(a==='patterns'||a==='companies'){mode=a;return render()}
 if(a==='close')return modal.close()
 if(a==='heat')return showHeat(val)
+if(a==='chartMode'&&['attempts','solves'].includes(val)){chartMode=val;return render()}
 if(a==='recapPrevious'){recapOffset=Math.max(-52,recapOffset-1);return render()}
 if(a==='recapNext'){recapOffset=Math.min(0,recapOffset+1);return render()}
 if(a==='planTarget')return popup('Daily practice target',field('Questions per day','<input id="dailyTarget" type="number" min="1" max="10" value="'+(S.studyTarget||5)+'">')+btn('savePlanTarget','Save target','Check','primary'))
@@ -627,6 +667,11 @@ if(a==='manualTrace')return openManualTrace()
 if(a==='manualAdd'){const draft=readManualDraft();if(draft&&draft.rows.length<16){draft.rows.push(['','','']);return openManualTrace()}return}
 if(a==='manualReset'){manualDrafts.delete(id);return openManualTrace()}
 if(a==='manualSave')return saveManualTrace()
+if(a==='execOpen')return openExecution()
+if(a==='execRun')return executeCustom()
+if(a==='execReset'&&liveExecution){$('#exec-input').value=JSON.stringify(liveExecution.meta.input);return executeCustom()}
+if(a==='execPrev'||a==='execNext'||a==='execEnd'){stopTracePlayback();if(liveExecution?.result)return setExecutionStep(a==='execEnd'?liveExecution.result.frames.length:liveExecution.index+(a==='execNext'?1:-1));return}
+if(a==='execPlay'&&liveExecution?.result){if(liveExecution.playing){stopTracePlayback();return renderLiveFrame()}const session=liveExecution;if(session.index===session.result.frames.length)session.index=0;session.playing=true;renderLiveFrame();traceClock=setInterval(()=>{if(liveExecution!==session||!modal.open){stopTracePlayback();return}if(session.index>=session.result.frames.length-1){stopTracePlayback();setExecutionStep(session.result.frames.length)}else setExecutionStep(session.index+1)},420);return}
 if(a==='copycode')return copy(L[id][4])
 if(a==='note'){S.notes[id]=$('#note').value;queueSave('Private note saved');delete drafts[id];return}
 if(a==='dockPause'){pause();rememberPosition();tick();return}
@@ -717,7 +762,7 @@ let pointerFrame=0,pointerPosition=null
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
 document.addEventListener('pointermove',event=>{
  if(event.pointerType!=='mouse'||reduceMotion.matches)return
- const card=event.target.closest('.plan-head,.study-metric,.practice-panel,.theme-option,.header-search,.dashboard-hero,.dashboard-stat')
+ const card=event.target.closest('.plan-head,.study-metric,.practice-panel,.theme-option,.header-search,.dashboard-hero,.dashboard-stat,.dashboard-card')
  if(!card)return
  pointerPosition={card,x:event.clientX,y:event.clientY}
  if(pointerFrame)return
@@ -725,11 +770,12 @@ document.addEventListener('pointermove',event=>{
   pointerFrame=0;const {card,x,y}=pointerPosition;if(!card.isConnected)return
   const bounds=card.getBoundingClientRect()
   card.style.setProperty('--pointer-x',(x-bounds.left)+'px');card.style.setProperty('--pointer-y',(y-bounds.top)+'px')
+  if(card.matches('.dashboard-hero,.dashboard-stat,.dashboard-card')){card.style.setProperty('--tilt-x',((.5-(y-bounds.top)/Math.max(1,bounds.height))*2.2).toFixed(2)+'deg');card.style.setProperty('--tilt-y',(((x-bounds.left)/Math.max(1,bounds.width)-.5)*2.2).toFixed(2)+'deg')}
  })
 },{passive:true})
 document.addEventListener('click',e=>{let b=e.target.closest('[data-a]');if(!b||b.disabled)return;interactionOrigin=b;b.disabled=true;act(b.dataset.a).catch(e=>{if(modal.open){modal.querySelector('.error')?.remove();modal.insertAdjacentHTML('beforeend','<p class="error">'+esc(e.message)+'</p>')}else toast(e.message)}).finally(()=>{b.disabled=false;if(interactionOrigin===b)interactionOrigin=null})})
 document.addEventListener('input',e=>{if(e.target.closest('.manual-worksheet')){readManualDraft();return}if(e.target.id==='command-input'){ $('#command-results').innerHTML=commandResults(e.target.value);if($('#command-0'))e.target.setAttribute('aria-activedescendant','command-0');else e.target.removeAttribute('aria-activedescendant');return}if(e.target.id==='note')drafts[id]=e.target.value;if(e.target.id==='find'||e.target.id==='filter'){search=$('#find').value;filter=$('#filter').value;$('#results').innerHTML=results()}if(e.target.id==='step'){stop();step=Number(e.target.value);rememberPosition(false);if(!examples[id]){const t=document.createElement('div');t.innerHTML=stage();for(let s of ['.walkbody','.explain'])$(s).replaceWith(t.querySelector(s));$('#steps').innerHTML=timeline();$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play');return}$('#steps').innerHTML=timeline();let tmp=document.createElement('div');tmp.innerHTML=stage();for(let s of ['.tiles','.equation','.explain'])$(s).replaceWith(tmp.querySelector(s));$('#step').style.setProperty('--pct',step*100/(Number($('#step').max)||1)+'%');$('.controls span').textContent='Step '+(step+1)+' / '+model().steps.length;$('.controls [data-a="play"]').innerHTML=ic('Play')}})
-document.addEventListener('change',e=>{if(e.target.dataset.az){S.az[e.target.dataset.az]=Math.min(Number(e.target.max),Math.max(0,Math.floor(Number(e.target.value))));e.target.value=S.az[e.target.dataset.az];queueSave()}})
+document.addEventListener('change',e=>{if(e.target.id==='exec-step'){stopTracePlayback();setExecutionStep(Number(e.target.value));return}if(e.target.dataset.az){S.az[e.target.dataset.az]=Math.min(Number(e.target.max),Math.max(0,Math.floor(Number(e.target.value))));e.target.value=S.az[e.target.dataset.az];queueSave()}})
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('focus');if((e.ctrlKey||e.metaKey)&&e.key==='k'&&!modal.open){e.preventDefault();act('command')}})
 document.addEventListener('keydown',event=>{
  if(event.target.id!=='command-input'||!['ArrowUp','ArrowDown','Enter'].includes(event.key))return

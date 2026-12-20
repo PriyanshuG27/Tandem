@@ -92,7 +92,7 @@ export function hintsView({
   )
 }
 
-export function explanationView({ question, guide, esc, btn, related }) {
+export function explanationView({ question, guide, esc, btn, related, concrete = '' }) {
   const p = guide.profile
   return (
     '<article class="coach-page"><div class="coach-intro"><span class="coach-eyebrow">' +
@@ -131,7 +131,7 @@ export function explanationView({ question, guide, esc, btn, related }) {
     ) +
     section(
       '5. Walk through an example',
-      '<ol class="coach-trace-reference">' +
+      concrete + '<ol class="coach-trace-reference">' +
         question[8]
           .map(
             (step, i) =>

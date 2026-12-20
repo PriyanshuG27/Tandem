@@ -1,1 +1,1 @@
-{"name":"tandem-study","private":true,"type":"module","engines":{"node":"26.x"},"scripts":{"build":"node build.mjs","test":"node test.mjs && node verify.mjs","verify:cpp":"node verify-cpp.mjs"},"dependencies":{"pg":"^8.16.3"}}
+{"name":"tandem-study","private":true,"type":"module","engines":{"node":"26.x"},"scripts":{"build":"node build.mjs","test":"node test.mjs && node verify.mjs && node verify-traces.mjs","verify:cpp":"node verify-cpp.mjs","verify:traces":"node verify-traces.mjs","build:traces":"node tools/rebuild-traces.mjs"},"dependencies":{"pg":"^8.16.3"}}
