@@ -2868,4 +2868,35 @@ dialog:has(.comparison-layout) {
 .attempt-share-fields { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .attempt-share-fields label:first-child { margin-top: 0; }
 .attempt-share-fields p { margin-bottom: 0; font-size: .8rem; }
+.question-solutions {
+  container-type: inline-size;
+  margin: 0 0 16px;
+  padding: clamp(12px, 2vw, 20px);
+}
+.question-solutions-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.question-solutions-heading h2 { margin: 0; font-size: 1.12rem; font-weight: 650; }
+.question-solutions-heading > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: .72rem;
+}
+.question-solutions .comparison-column h3 { font-size: .93rem; overflow-wrap: anywhere; }
+.question-solutions .comparison-column .entry:last-child { padding-bottom: 0; }
+.question-solutions .attempt-code {
+  max-height: 300px;
+  font: .8rem/1.65 'Geist Mono', Consolas, monospace;
+}
+.question-solutions .other-attempts { margin-top: 10px; }
+.question-solutions .other-attempts summary { cursor: pointer; font-size: .8rem; color: var(--muted); }
+.question-solutions .other-attempts[open] summary { margin-bottom: 10px; }
+@container (max-width: 480px) { .question-solutions .comparison-layout { grid-template-columns: 1fr; } }
 @media (max-width: 680px) { .comparison-layout { grid-template-columns: 1fr; } }

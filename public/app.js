@@ -328,27 +328,37 @@ function lesson(){
  const q=L[id]
  if(tab==='Visualise')return '<div class="exec-launch"><span class="exec-launch-icon">'+ic('MonitorPlay',25)+'</span><div><strong>Live C++ visualiser</strong><p>Run any valid custom input and follow the actual data, source and reasoning.</p></div>'+btn('execOpen','Open visualiser','Play','primary')+'</div>'+stage()
  if(tab==='Notes')return '<div class="reading notebook-panel"><div class="notebook-head"><h2>Private notebook</h2><span>'+ic('LockKeyhole',15)+' Encrypted on your device</span></div><p>Only you can read these notes.</p><textarea id="note" rows="9" placeholder="What helped you spot this pattern?">'+esc(drafts[id]??S.notes[id])+'</textarea>'+btn('note','Save notes','Check','primary')+'</div>'
- if(!q)return '<div class="reading"><h2>Your task</h2><p>Try the problem on LeetCode. You can time and log the attempt here.</p>'+lc(id)+'<section class="attempt-history"><h3>Attempt history</h3>'+history(id)+'</section></div>'
+ if(!q)return '<div class="reading"><h2>Your task</h2><p>Try the problem on LeetCode. You can time and log the attempt here.</p>'+lc(id)+emptyAttemptHistory()+'</div>'
  const guide=guideFor(id),session=coachSession(),shared={question:q,guide,esc,btn,ic}
- if(tab==='Practice')return '<article class="coach-page practice-page"><div class="coach-intro"><span class="coach-eyebrow">INDEPENDENT PRACTICE</span><h2>Your task</h2><p>'+esc(q[0])+'</p><p class="muted">Read the full constraints on LeetCode and sketch an approach before opening help.</p><div class="coach-actions">'+lc(id)+btn('tab:Hints','Get progressive hints','Lightbulb','btn')+btn('tab:Recall','Test pattern recognition','Lightbulb','btn')+'</div></div><section class="attempt-history"><div class="between"><h3>Attempt history</h3>'+ic('History',18)+'</div>'+history(id)+'</section></article>'
+ if(tab==='Practice')return '<article class="coach-page practice-page"><div class="coach-intro"><span class="coach-eyebrow">INDEPENDENT PRACTICE</span><h2>Your task</h2><p>'+esc(q[0])+'</p><p class="muted">Read the full constraints on LeetCode and sketch an approach before opening help.</p><div class="coach-actions">'+lc(id)+btn('tab:Hints','Get progressive hints','Lightbulb','btn')+btn('tab:Recall','Test pattern recognition','Lightbulb','btn')+'</div></div>'+emptyAttemptHistory()+'</article>'
  if(tab==='Hints')return hintsView({...shared,depth:hintDepth(),showHinglish:!!session.hinglish})
  if(tab==='C++')return solutionView({...shared,selected:session.line,hilite})
  if(tab==='Recall')return recallView({...shared,selected:session.choice,followupOpen:!!session.followup})
  requestTraceSamples();return explanationView({...shared,related:coachRelated(q),concrete:workedExecutionView(traceSamples[id],q,esc,btn)})
 }
-function history(i,records=S.records,comparison=false){
+const hasQuestionAttempts=problem=>!!(latest(problem)||latest(problem,peer?.records||{}))
+function emptyAttemptHistory(){return hasQuestionAttempts(id)?'':'<section class="attempt-history"><h3>Attempt history</h3><p class="muted">No attempts yet.</p></section>'}
+function history(i,records=S.records,featured=false){
  const own=records===S.records
- return (records[i]||[]).map((attempt,index)=>{
-  const code=attempt.cpp?.trim()?'<pre class="attempt-code"><code>'+esc(attempt.cpp)+'</code></pre>':''
+ const entries=(records[i]||[]).map((attempt,index)=>{
+  const code=typeof attempt.cpp==='string'&&attempt.cpp.trim()?'<pre class="attempt-code" tabindex="0" aria-label="Submitted C++ code"><code>'+esc(attempt.cpp)+'</code></pre>':''
   const explanation=attempt.approach?'<p class="attempt-approach">'+esc(attempt.approach)+'</p>':''
   const empty=own?'No code saved.':Object.hasOwn(attempt,'cpp')?'No code was saved for this attempt.':'Waiting for the shared attempt to sync.'
   const edit=own?btn('editAttemptCode:'+index,code?'Edit shared code':'Add code','Code','btn attempt-edit'):''
-  return '<div class="entry shared-attempt"><div class="attempt-heading">'+status(attempt)+' <small>'+when(attempt.time)+'</small></div>'+explanation+(code?(comparison?code:'<details><summary>View code</summary>'+code+'</details>'):'<p class="muted">'+empty+'</p>')+edit+'</div>'
- }).reverse().join('')||'<p class="muted">No attempts yet.</p>'
+  return {hasCode:!!code,html:'<div class="entry shared-attempt"><div class="attempt-heading">'+status(attempt)+' <small>'+when(attempt.time)+'</small></div>'+explanation+(code||'<p class="muted">'+empty+'</p>')+edit+'</div>'}
+ }).reverse()
+ if(!entries.length)return '<p class="muted">No attempts yet.</p>'
+ if(!featured||entries.length===1)return entries.map(entry=>entry.html).join('')
+ const selected=Math.max(0,entries.findIndex(entry=>entry.hasCode)),[primary]=entries.splice(selected,1)
+ return primary.html+'<details class="other-attempts"><summary>Other attempts ('+entries.length+')</summary>'+entries.map(entry=>entry.html).join('')+'</details>'
 }
-function comparisonMarkup(problem){
- const partnerContent=!peer?'<p class="muted">Connect and verify your study partner to share solutions.</p>'+btn('invite','Study room','Users'):!latest(problem)?'<p class="muted">Log your own attempt to unlock your partner’s shared solution.</p>':history(problem,peer.records,true)
- return '<section class="comparison-column"><h3>'+avatar(me())+'Your attempts</h3>'+history(problem,S.records,true)+'</section><section class="comparison-column"><h3>'+avatar(peer?.name||'Partner','second')+esc(peer?.name||'Partner')+'</h3>'+partnerContent+'</section>'
+function comparisonMarkup(problem,featured=false){
+ const partnerContent=!peer?'<p class="muted">Connect and verify your study partner to share solutions.</p>'+btn('invite','Study room','Users'):!latest(problem)?'<p class="muted">Log your own attempt to unlock your partner’s shared solution.</p>':history(problem,peer.records,featured)
+ return '<section class="comparison-column"><h3>'+avatar(me())+(featured?'Your solution':'Your attempts')+'</h3>'+history(problem,S.records,featured)+'</section><section class="comparison-column"><h3>'+avatar(peer?.name||'Partner','second')+esc(peer?.name||'Partner')+'</h3>'+partnerContent+'</section>'
+}
+function questionSolutions(problem){
+ if(!hasQuestionAttempts(problem))return ''
+ return '<section class="question-solutions attempt-history" aria-labelledby="question-solutions-title"><div class="question-solutions-heading"><h2 id="question-solutions-title">Your shared solutions</h2><span>'+ic('LockKeyhole',14)+' End-to-end encrypted</span></div><div class="comparison-layout">'+comparisonMarkup(problem,true)+'</div></section>'
 }
 function comparisonProblem(){return modal.open&&Number(modal.dataset.compareProblem)||null}
 let comparisonHtml=''
@@ -386,7 +396,7 @@ function desk(){
  const session='<section class="side-card session-card"><div class="card-heading"><h2>Study session</h2><span class="session-state">'+(clock.start?'Running':clock.ms?'Paused':'Ready')+'</span></div><div class="session-timer">'+timerButton()+'<small>Time on this question</small></div><div class="actions">'+btn('log','Log attempt','Check','primary')+btn('compare','Compare',peer&&latest(id)?'Users':'LockKeyhole')+'</div>'+(hasSolved(S.records[id])?btn('cold:'+id,'Cold re-solve','RotateCcw','btn'):'')+'</section>'
  const partners='<section class="side-card partner-card"><div class="card-heading"><h2>Study partners</h2>'+ic('Users',18)+'</div>'+pair()+'</section>'
  const outline=tab==='Visualise'?timeline():tab==='Lesson'?lessonOutlineView():queue(D.days[day-1][2])
- shell('<main class="desk" data-desk-tab="'+tab+'" data-problem="'+id+'"><div class="desk-heading">'+summary+'<div class="headline"><h1>'+esc(q[3])+'</h1>'+lc(id)+'</div><div class="desk-mobile-session"><div><small>Study timer</small>'+timerButton('time desk-mini-time')+'</div>'+btn('log','Log attempt','Check','primary')+'</div></div><section class="desk-workspace">'+tabbar+'<section id="lesson" role="tabpanel" aria-labelledby="desk-tab-'+selected+'">'+lesson()+'</section></section></main><aside class="desk-sidebar">'+session+'<section id="steps" class="side-card steps-card">'+outline+'</section>'+partners+'<div class="bottom">'+btn('today','Today’s questions','ListChecks')+'</div></aside>')
+ shell('<main class="desk" data-desk-tab="'+tab+'" data-problem="'+id+'"><div class="desk-heading">'+summary+'<div class="headline"><h1>'+esc(q[3])+'</h1>'+lc(id)+'</div><div class="desk-mobile-session"><div><small>Study timer</small>'+timerButton('time desk-mini-time')+'</div>'+btn('log','Log attempt','Check','primary')+'</div></div><section class="desk-workspace">'+tabbar+questionSolutions(id)+'<section id="lesson" role="tabpanel" aria-labelledby="desk-tab-'+selected+'">'+lesson()+'</section></section></main><aside class="desk-sidebar">'+session+'<section id="steps" class="side-card steps-card">'+outline+'</section>'+partners+'<div class="bottom">'+btn('today','Today’s questions','ListChecks')+'</div></aside>')
 }
 function practiceDesk(){
  const p=currentPractice(),problem=p.ids[p.index],lesson=L[problem],mixed=p.mode==='mixed'
