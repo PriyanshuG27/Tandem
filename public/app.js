@@ -13,7 +13,8 @@ import {cacheSnapshot,writePending,clearPending,storedPending,pendingForProfile,
 import {topicFor,adaptivePlan,nextReview,localDay,shiftDay,attempts,activityByDay,streak,cleanTeam,cleanAvailability,mistakeKinds,weekDays,hasSolved,coldCandidates,mixedPractice,cleanPractice,quickOutcome} from './study-tools.js'
 import {activityView,recapView,weaknessView,teamView,adaptiveView,reviewView,journalView} from './study-ui.js'
 import {highlightCpp,codeComparisonView} from './code-comparison.js'
-import {strategyOptions,timeBasisOptions,recordedComplexity,approachComparisonView} from './approach-comparison.js'
+import {strategyOptions,timeBasisOptions,solutionComplexity,approachComparisonView,automaticAnalysisPreview} from './approach-comparison.js'
+import {analyzeCppComplexity} from './cpp-complexity.js'
 const $=s=>document.querySelector(s),app=$('#app'),modal=$('#modal'),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const ic=(k,n=20)=>'<svg aria-hidden="true" viewBox="0 0 24 24" width="'+n+'" height="'+n+'" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+(icons[k]||'')+'</svg>'
 const btn=(a,t,i='',style='btn')=>'<button type="button" class="'+style+'" data-a="'+a+'">'+(i?ic(i,17):'')+t+'</button>'
@@ -340,8 +341,9 @@ function lesson(){
 }
 const hasQuestionAttempts=problem=>!!(latest(problem)||latest(problem,peer?.records||{}))
 function emptyAttemptHistory(){return hasQuestionAttempts(id)?'':'<section class="attempt-history"><h3>Attempt history</h3><p class="muted">No attempts yet.</p></section>'}
+function analyzeQuestionCode(problem,code){const lesson=L[problem];return analyzeCppComplexity(code,lesson?{code:lesson[4],complexity:lesson[5]}:null)}
 function comparedAttempts(problem,records){
- return (records[problem]||[]).map((attempt,index)=>({attempt,index,code:typeof attempt.cpp==='string'&&attempt.cpp.trim()?attempt.cpp:''})).reverse()
+ return (records[problem]||[]).map((attempt,index)=>({attempt,index,code:typeof attempt.cpp==='string'&&attempt.cpp.trim()?attempt.cpp:'',analysis:analyzeQuestionCode(problem,attempt.cpp)})).reverse()
 }
 function featuredAttempt(entries){return entries.find(entry=>entry.code)||entries[0]}
 const openApproachComparisons=new Set()
@@ -357,7 +359,7 @@ function attemptEntry(entry,own,showCode=true){
  const explanation=attempt.approach?'<p class="attempt-approach">'+esc(attempt.approach)+'</p>':''
  const empty=own?'No code saved.':Object.hasOwn(attempt,'cpp')?'No code was saved for this attempt.':'Waiting for the shared attempt to sync.'
  const codeView=showCode?(code?'<pre class="attempt-code" tabindex="0" aria-label="Submitted C++ code"><code>'+highlightCpp(code)+'</code></pre>':'<p class="muted">'+empty+'</p>'):''
- const time=recordedComplexity(attempt,'time').value,space=recordedComplexity(attempt,'space').value
+ const time=solutionComplexity(attempt,'time',entry.analysis).value,space=solutionComplexity(attempt,'space',entry.analysis).value
  const bounds=time||space?'<div class="attempt-complexities">'+(time?'<span>Time <code>'+esc(time)+'</code></span>':'')+(space?'<span>Space <code>'+esc(space)+'</code></span>':'')+'</div>':''
  const edit=own?btn('editAttemptCode:'+index,code?'Edit solution':'Add code or analysis','Code','btn attempt-edit'):''
  return '<div class="entry shared-attempt"><div class="attempt-heading">'+status(attempt)+' <small>'+when(attempt.time)+'</small></div>'+explanation+bounds+codeView+edit+'</div>'
@@ -379,7 +381,7 @@ function comparisonMarkup(problem,featured=false){
  const partnerContent=!peer?'<p class="muted">Connect and verify your study partner to share solutions.</p>'+btn('invite','Study room','Users'):!unlocked?'<p class="muted">Log your own attempt to unlock your partner’s shared solution.</p>':canCompare?attemptEntry(right,false,false):history(partner,false,featured)
  const columns='<section class="comparison-column"><h3>'+avatar(me())+(featured||canCompare?'Your solution':'Your attempts')+'</h3>'+ownContent+'</section><section class="comparison-column"><h3>'+avatar(peer?.name||'Partner','second')+esc(peer?.name||'Partner')+'</h3>'+partnerContent+'</section>'
  const partnerAnalysis=right?.attempt&&Object.hasOwn(right.attempt,'cpp')?right.attempt:null
- const analysis=left?approachComparisonView(left.attempt,partnerAnalysis,peer?.name||'Partner',{open:openApproachComparisons.has(problem),editButton:btn('editAttemptCode:'+left.index,'Edit my complexity and approach','Code','btn')}):''
+ const analysis=left?approachComparisonView(left.attempt,partnerAnalysis,peer?.name||'Partner',{open:openApproachComparisons.has(problem),ownAnalysis:left.analysis,partnerAnalysis:partnerAnalysis?right.analysis:null,editButton:btn('editAttemptCode:'+left.index,'Edit code or correct estimate','Code','btn')}):''
  if(!canCompare)return columns+analysis
  const ownHistory=otherAttempts(own,left,true),partnerHistory=otherAttempts(partner,right,false)
  return columns+analysis+codeComparisonView(left.code,right.code,peer.name)+(ownHistory?'<div class="comparison-history comparison-history-own">'+ownHistory+'</div>':'')+(partnerHistory?'<div class="comparison-history comparison-history-partner">'+partnerHistory+'</div>':'')
@@ -401,16 +403,27 @@ function openComparison(problem){
  refreshComparison()
 }
 let editingSharedAttempt=null
-function analysisFields(attempt={}){
+function analysisFields(attempt={},problem=id){
  const common=['O(1)','O(log n)','O(n)','O(n log n)','O(n^2)','O(n^3)','O(2^n)','O(n!)','O(n + m)','O(V + E)']
- return '<div class="attempt-analysis-fields">'+field('Approach category (optional)','<select id="attempt-strategy"><option value="">Not selected</option>'+strategyOptions.map(([key,label])=>'<option value="'+key+'"'+(attempt.strategy===key?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>')+'<div class="complexity-inputs">'+field('Time complexity','<input id="attempt-time-complexity" list="complexity-options" maxlength="100" spellcheck="false" placeholder="O(n log n)" value="'+esc(attempt.timeComplexity)+'">')+field('Auxiliary space complexity','<input id="attempt-space-complexity" list="complexity-options" maxlength="100" spellcheck="false" placeholder="O(n)" value="'+esc(attempt.spaceComplexity)+'">')+'</div>'+field('Time bound assumption (optional)','<select id="attempt-time-basis">'+timeBasisOptions.map(([key,label])=>'<option value="'+key+'"'+(attempt.timeBasis===key?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>')+'<datalist id="complexity-options">'+common.map(value=>'<option value="'+value+'"></option>').join('')+'</datalist><p class="muted">Enter the Big-O bounds for your solution and explain your reasoning in the approach notes. Count extra memory, including the recursion stack.</p></div>'
+ const preview=typeof attempt.cpp==='string'&&attempt.cpp.trim()?automaticAnalysisPreview(analyzeQuestionCode(problem,attempt.cpp)):automaticAnalysisPreview(null)
+ return '<div id="automatic-analysis-preview" class="automatic-analysis-preview" data-problem="'+problem+'" aria-live="polite">'+preview+'</div><details class="attempt-analysis-details"><summary>Optional complexity corrections</summary><div class="attempt-analysis-fields">'+field('Approach category (optional)','<select id="attempt-strategy"><option value="">Automatic detection</option>'+strategyOptions.map(([key,label])=>'<option value="'+key+'"'+(attempt.strategy===key?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>')+'<div class="complexity-inputs">'+field('Time complexity override','<input id="attempt-time-complexity" list="complexity-options" maxlength="100" spellcheck="false" placeholder="Automatic" value="'+esc(attempt.timeComplexity)+'">')+field('Auxiliary space override','<input id="attempt-space-complexity" list="complexity-options" maxlength="100" spellcheck="false" placeholder="Automatic" value="'+esc(attempt.spaceComplexity)+'">')+'</div>'+field('Time bound assumption (optional)','<select id="attempt-time-basis">'+timeBasisOptions.map(([key,label])=>'<option value="'+key+'"'+(attempt.timeBasis===key?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>')+'<datalist id="complexity-options">'+common.map(value=>'<option value="'+value+'"></option>').join('')+'</datalist><p class="muted">Leave these fields empty to use automatic estimates. Fill them only if you want to correct or specify the analysis.</p>'+btn('clearComplexityOverrides','Use automatic estimates','RotateCcw','btn')+'</div></details>'
 }
+let analysisTimer
+document.addEventListener('input',event=>{
+ const input=event.target
+ if(input.id!=='cpp'&&input.id!=='shared-attempt-code')return
+ clearTimeout(analysisTimer)
+ analysisTimer=setTimeout(()=>{
+  const preview=$('#automatic-analysis-preview');if(!preview||!input.isConnected)return
+  preview.innerHTML=automaticAnalysisPreview(input.value.trim()?analyzeQuestionCode(Number(preview.dataset.problem),input.value):null)
+ },220)
+})
 function readAttemptAnalysis(){return {strategy:$('#attempt-strategy').value,timeComplexity:$('#attempt-time-complexity').value.trim(),spaceComplexity:$('#attempt-space-complexity').value.trim(),timeBasis:$('#attempt-time-basis').value}}
 function editAttemptCode(index){
  const problem=comparisonProblem()||id,attempt=S.records[problem]?.[index]
  if(!attempt)return
  editingSharedAttempt={problem,index,time:attempt.time,fromComparison:!!comparisonProblem()}
- popup('Edit shared solution · #'+problem,'<p>Your partner can read this after logging their own attempt.</p>'+field('Your C++ code','<textarea class="attempt-code-input" id="shared-attempt-code" rows="8" maxlength="'+Math.max(16000,attempt.cpp?.length||0)+'" placeholder="Paste your solution from LeetCode">'+esc(attempt.cpp)+'</textarea>')+field('Approach to share','<textarea id="shared-attempt-approach" rows="3">'+esc(attempt.approach)+'</textarea>')+analysisFields(attempt)+btn('saveAttemptCode','Save shared solution','Check','primary'))
+ popup('Edit shared solution · #'+problem,'<p>Your partner can read this after logging their own attempt.</p>'+field('Your C++ code','<textarea class="attempt-code-input" id="shared-attempt-code" rows="8" maxlength="'+Math.max(16000,attempt.cpp?.length||0)+'" placeholder="Paste your solution from LeetCode">'+esc(attempt.cpp)+'</textarea>')+field('Approach to share','<textarea id="shared-attempt-approach" rows="3">'+esc(attempt.approach)+'</textarea>')+analysisFields(attempt,problem)+btn('saveAttemptCode','Save shared solution','Check','primary'))
 }
 modal.addEventListener('close',()=>{if(!modal.open&&modal.dataset.compareProblem){delete modal.dataset.compareProblem;if(page==='desk')render()}})
 const deskTabIcons={Practice:'Target',Hints:'Lightbulb',Visualise:'MonitorPlay',Lesson:'BookOpen','C++':'Code',Recall:'BrainCircuit',Notes:'NotebookPen'}
@@ -511,7 +524,7 @@ function sanitise(raw){
   if(!/^\d+$/.test(i)||!rows[i]||!Array.isArray(entries)||!entries.length)continue
   result.records[i]=entries.map(e=>{
    if(!['Old','Solo','Stuck','Helped'].includes(e.result)||!Number.isFinite(e.time)||!Number.isFinite(e.due)||!Number.isFinite(e.seconds))throw Error('This file contains an invalid attempt.')
-   return {result:e.result,time:e.time,due:e.due,gap:Number(e.gap)||1,confidence:Math.min(5,Math.max(1,Number(e.confidence)||3)),hints:Number(e.hints)||0,seconds:Math.max(0,Math.floor(e.seconds)),approach:good(e.approach),cpp:good(e.cpp),...(['mixed','cold'].includes(e.practiceMode)?{practiceMode:e.practiceMode,revealed:!!e.revealed}:{})}
+   return {result:e.result,time:e.time,due:e.due,gap:Number(e.gap)||1,confidence:Math.min(5,Math.max(1,Number(e.confidence)||3)),hints:Number(e.hints)||0,seconds:Math.max(0,Math.floor(e.seconds)),approach:good(e.approach),cpp:good(e.cpp),strategy:good(e.strategy,40),timeComplexity:good(e.timeComplexity,100),spaceComplexity:good(e.spaceComplexity,100),timeBasis:good(e.timeBasis,20),...(['mixed','cold'].includes(e.practiceMode)?{practiceMode:e.practiceMode,revealed:!!e.revealed}:{})}
   })
  }
  for(let [i,n] of Object.entries(obj.notes||{}))if(/^\d+$/.test(i)&&rows[i])result.notes[i]=good(n,60000)
@@ -898,7 +911,7 @@ if(a==='log'){
  if(p){stopPracticeClock(p);queueSave('')}else{pause();rememberPosition()}
  stop();updateTimerButtons(false)
  const options=(p?.revealed?['Helped','Stuck']:hint&&!p?['Helped','Solo','Stuck']:['Solo','Helped','Stuck']).map(result=>btn('record:'+result,result==='Solo'?'Solved solo':result==='Helped'?'Solved with help':'Stuck','','quick-result '+(result===(p?.revealed||(!p&&hint)?'Helped':'Solo')?'primary':''))).join('')
- return popup('Log attempt · #'+problem,field('Time in minutes','<input id="minutes" type="number" min="0" max="1440" step="any" value="'+(elapsed()/60).toFixed(2)+'">')+'<div class="attempt-share-fields">'+field('Your C++ code (optional)','<textarea class="attempt-code-input" id="cpp" rows="5" maxlength="16000" placeholder="Paste your solution from LeetCode"></textarea>')+field('Approach to share (optional)','<textarea id="approach" rows="2" placeholder="What did you try?"></textarea>')+'<details class="attempt-analysis-details"><summary>Compare complexity and approaches (optional)</summary>'+analysisFields()+'</details><p class="muted">Your partner can read your approach, code and complexity after logging their own attempt.</p></div><details class="quick-details"><summary>Confidence and private mistake (optional)</summary>'+field('Confidence','<select id="confidence"><option value="">Automatic</option><option value="1">1 — Could not explain it</option><option value="2">2 — Needed substantial help</option><option value="3">3 — Understand the approach</option><option value="4">4 — Could solve again</option><option value="5">5 — Can explain and adapt it</option></select>')+'<details class="private-capture"><summary>Private mistake journal (optional)</summary>'+field('Mistake type','<select id="attemptMistakeKind">'+mistakeKinds.map(k=>'<option>'+esc(k)+'</option>').join('')+'</select>')+field('What went wrong?','<textarea id="attemptMistake" rows="3" maxlength="6000"></textarea>')+field('What to remember next time','<textarea id="attemptFix" rows="2" maxlength="6000"></textarea>')+'</details><p class="muted">Confidence and journal entries stay private.</p></details><div class="quick-results">'+options+'</div>'+(!p?btn('record:Old','Previously solved','','text'):'') )
+ return popup('Log attempt · #'+problem,field('Time in minutes','<input id="minutes" type="number" min="0" max="1440" step="any" value="'+(elapsed()/60).toFixed(2)+'">')+'<div class="attempt-share-fields">'+field('Your C++ code (optional)','<textarea class="attempt-code-input" id="cpp" rows="5" maxlength="16000" placeholder="Paste your solution from LeetCode"></textarea>')+field('Approach to share (optional)','<textarea id="approach" rows="2" placeholder="What did you try?"></textarea>')+analysisFields({},problem)+'<p class="muted">Your partner can read your approach, code and complexity after logging their own attempt.</p></div><details class="quick-details"><summary>Confidence and private mistake (optional)</summary>'+field('Confidence','<select id="confidence"><option value="">Automatic</option><option value="1">1 — Could not explain it</option><option value="2">2 — Needed substantial help</option><option value="3">3 — Understand the approach</option><option value="4">4 — Could solve again</option><option value="5">5 — Can explain and adapt it</option></select>')+'<details class="private-capture"><summary>Private mistake journal (optional)</summary>'+field('Mistake type','<select id="attemptMistakeKind">'+mistakeKinds.map(k=>'<option>'+esc(k)+'</option>').join('')+'</select>')+field('What went wrong?','<textarea id="attemptMistake" rows="3" maxlength="6000"></textarea>')+field('What to remember next time','<textarea id="attemptFix" rows="2" maxlength="6000"></textarea>')+'</details><p class="muted">Confidence and journal entries stay private.</p></details><div class="quick-results">'+options+'</div>'+(!p?btn('record:Old','Previously solved','','text'):'') )
 }
 if(a==='record'){
  const p=currentPractice(),problem=p?p.ids[p.index]:id,m=Number($('#minutes').value),time=Date.now()
@@ -913,6 +926,7 @@ if(a==='record'){
 }
 if(a==='compare')return openComparison(id)
 if(a==='refreshComparison')return refreshComparison()
+if(a==='clearComplexityOverrides'){for(const selector of ['#attempt-time-complexity','#attempt-space-complexity','#attempt-time-basis']){const field=$(selector);if(field)field.value=''}return}
 if(a==='editAttemptCode'&&Number.isInteger(j))return editAttemptCode(j)
 if(a==='saveAttemptCode'&&editingSharedAttempt){
  const {problem,index,time,fromComparison}=editingSharedAttempt,attempt=S.records[problem]?.[index]

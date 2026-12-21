@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {alignCodeLines,highlightCppLines,codeComparisonView} from './public/code-comparison.js'
-import {compareComplexity,compareAttemptComplexity,recordedComplexity,observedCodeSignals,approachComparisonView} from './public/approach-comparison.js'
+import {compareComplexity,compareAttemptComplexity,recordedComplexity,solutionComplexity,observedCodeSignals,approachComparisonView} from './public/approach-comparison.js'
+import {analyzeCppComplexity} from './public/cpp-complexity.js'
 import {examples,trace} from './public/trace.js'
 import {extraExamples} from './public/extra-traces.js'
 import {curriculum} from './curriculum.mjs'
@@ -108,3 +109,40 @@ assert.match(approachView,/complexity-better/)
 assert.ok(!approachView.includes('<img'));assert.ok(approachView.includes('&lt;img src=x&gt;'))
 assert.ok(!approachComparisonView(bruteAttempt,null,'Partner').includes('Hash containers'))
 console.log('Complexity comparison, recorded notes, safe growth ranking, strategy trade-offs and code observations passed.')
+
+const automaticCases=[
+ ['int sum(vector<int>& a){int s=0;for(int x:a)s+=x;return s;}','O(n)','O(1)'],
+ ['int pairs(vector<int>& a){int s=0;for(int i=0;i<a.size();i++)for(int j=i+1;j<a.size();j++)s+=a[i]==a[j];return s;}','O(n^2)','O(1)'],
+ ['int count(vector<int>& a,vector<int>& b){int s=0;for(int x:a)s+=x;for(int x:b)s+=x;return s;}','O(n + m)','O(1)'],
+ ['int subarraySum(vector<int>& a,int k){unordered_map<int,int> cnt{{0,1}};int s=0,r=0;for(int x:a){s+=x;r+=cnt[s-k];cnt[s]++;}return r;}','O(n)','O(n)','average'],
+ ['int search(vector<int>& a,int target){int l=0,r=a.size()-1;while(l<=r){int mid=l+(r-l)/2;if(a[mid]==target)return mid;if(a[mid]<target)l=mid+1;else r=mid-1;}return -1;}','O(log n)','O(1)'],
+ ['int f(int n){int total=0;for(int i=1;i<n;i*=2)total++;return total;}','O(log n)','O(1)'],
+ ['int f(int n){int s=0;while(n--){s++;}return s;}','O(n)','O(1)'],
+ ['void f(vector<int>& a){sort(a.begin(),a.end());}','O(n log n)','O(log n)'],
+ ['int dp(int m,int n){vector<vector<int>> a(m,vector<int>(n));for(int i=0;i<m;i++)for(int j=0;j<n;j++)a[i][j]=i+j;return a[m-1][n-1];}','O(m*n)','O(m*n)'],
+ ['int f(vector<int>& a){int cnt[26]={};for(int x:a)cnt[x%26]++;return cnt[0];}','O(n)','O(1)'],
+ ['vector<int> f(vector<int>& a){vector<int> out;for(int x:a)out.push_back(x+1);return out;}','O(n)','O(1)'],
+ ['int f(vector<int>& a,int k){priority_queue<int> q;for(int x:a){q.push(x);if(q.size()>k)q.pop();}return q.top();}','O(n log k)','O(k)'],
+ ['int f(vector<int>& a,int k){int l=0,s=0,best=0;for(int r=0;r<a.size();r++){s+=a[r];while(s>k){s-=a[l++];}best=max(best,r-l+1);}return best;}','O(n)','O(1)'],
+ ['int fib(int n){if(n<2)return n;return fib(n-1)+fib(n-2);}','O(2^n)','O(n)'],
+ ['int find(TreeNode* root){if(!root)return 0;return 1+find(root->left)+find(root->right);}','O(n)','O(h)'],
+ ['int f(vector<int>& a){/* while(foo()){} sort(a.begin(),a.end()); */ int s=0;for(auto x:a)s+=x;return s;}','O(n)','O(1)'],
+]
+for(const [code,time,space,basis] of automaticCases){const result=analyzeCppComplexity(code);assert.equal(result.time.value,time,code);assert.equal(result.space.value,space,code);if(basis)assert.equal(result.time.basis,basis);assert.ok(result.time.reasons.length&&result.space.reasons.length)}
+const unknownCall=analyzeCppComplexity('int f(vector<int>& a){return unknownHelper(a);}')
+assert.equal(unknownCall.time.value,'');assert.equal(unknownCall.space.value,'');assert.ok(unknownCall.time.uncertainties.length)
+assert.equal(analyzeCppComplexity('int f(int n){for(int i=0;i<n;i=i){}return 0;}').time.value,'')
+assert.equal(analyzeCppComplexity('int f(int n){while(n>0){n*=n;}return n;}').time.value,'')
+assert.equal(analyzeCppComplexity('int f(int n){').time.value,'')
+const referenceCase=analyzeCppComplexity('int solve(int n) { return n; }',{code:'int solve(int n){return n;}',complexity:'O(1) time, O(1) extra'})
+assert.equal(referenceCase.time.reference,true);assert.equal(referenceCase.space.reference,true)
+const automaticBrute={cpp:automaticCases[1][0]},automaticHash={cpp:automaticCases[3][0]}
+assert.equal(solutionComplexity(automaticBrute,'time').value,'O(n^2)')
+assert.equal(solutionComplexity(automaticHash,'space').value,'O(n)')
+assert.equal(solutionComplexity({...automaticHash,timeComplexity:'O(n log n)'},'time').source,'Recorded')
+assert.match(approachComparisonView(automaticBrute,automaticHash,'Partner'),/Automatic estimate/)
+assert.match(approachComparisonView(automaticBrute,automaticHash,'Partner'),/speed–memory trade-off/)
+let referenceCoverage=0
+for(const q of Object.values(catalog)){const analysis=analyzeCppComplexity(q[4],{code:q[4],complexity:q[5]});assert.ok(analysis.time.reasons.length||analysis.time.uncertainties.length);assert.ok(analysis.space.reasons.length||analysis.space.uncertainties.length);if(analysis.time.value&&analysis.space.value)referenceCoverage++}
+assert.ok(referenceCoverage>=480)
+console.log('Automatic C++ analysis, common loops, sorting, hash maps, heap, DP, recursion, unknown bounds and reference matching passed.')

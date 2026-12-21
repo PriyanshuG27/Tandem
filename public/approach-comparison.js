@@ -1,5 +1,8 @@
+import {analyzeCppComplexity} from './cpp-complexity.js'
+
 export const strategyOptions = [
   ['brute-force', 'Brute force', 'Direct enumeration checks candidate solutions systematically. Its cost depends on how many candidates are examined and the work performed for each one.'],
+  ['nested-iteration', 'Nested iteration', 'Nested passes multiply their iteration counts unless their work is shared or amortized. Check whether the inner pass restarts for each outer iteration.'],
   ['hashing', 'Hashing / frequency map', 'A hash table stores keys or counts for fast average-case lookups. It needs storage proportional to the number of entries, and worst-case lookups can be slower.'],
   ['two-pointers', 'Two pointers', 'Two pointers can eliminate repeated scans when their movement is monotonic. Sorting first, if needed, contributes its own time and memory cost.'],
   ['sliding-window', 'Sliding window', 'A sliding window reuses work as its boundaries advance. Its benefit depends on whether the window state can be updated efficiently.'],
@@ -47,6 +50,13 @@ export function recordedComplexity(attempt, metric) {
   if (!raw || /^(?:O\()?\s*(?:unknown|not sure|unsure|n\/a|depends|\?)\s*\)?$/i.test(raw)) return {value:'', source:''}
   const value = /^o\s*\(/i.test(raw) ? 'O' + raw.slice(raw.indexOf('(')) : /^[\w\s+*^!()./⁰¹²³⁴⁵⁶⁷⁸⁹√×·-]+$/u.test(raw) ? 'O(' + raw + ')' : raw
   return {value, source:explicit ? 'Recorded' : 'From approach notes'}
+}
+
+export function solutionComplexity(attempt,metric,analysis=analyzeCppComplexity(attempt?.cpp)){
+  const recorded=recordedComplexity(attempt,metric),automatic=analysis?.[metric]
+  if(recorded.source==='Recorded')return {...recorded,basis:metric==='time'?attempt?.timeBasis||'':'',automatic:false}
+  if(automatic?.value)return {value:automatic.value,source:automatic.reference?'Reference match':'Automatic estimate',basis:automatic.basis||'',automatic:true}
+  return {...recorded,basis:metric==='time'?attempt?.timeBasis||'':'',automatic:false}
 }
 
 const superscripts = {'⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9'}
@@ -151,9 +161,11 @@ export function observedCodeSignals(code) {
 }
 
 const noteStrategies=[['brute-force',/\bbrute[- ]force\b/i],['hashing',/\b(?:hash(?:ing|\s?map|\s?table|\s?set)|frequency map|unordered_map|unordered_set)\b/i],['two-pointers',/\btwo[- ]pointers?\b/i],['sliding-window',/\bsliding[- ]window\b/i],['prefix-sum',/\bprefix[- ]sums?\b/i],['sorting',/\bsort(?:ing|ed)?\b/i],['binary-search',/\bbinary[- ]search\b/i],['greedy',/\bgreedy\b/i],['dynamic-programming',/\b(?:dynamic programming|dp|memoization|tabulation)\b/i],['backtracking',/\bbacktracking\b/i],['dfs',/\b(?:dfs|depth[- ]first search)\b/i],['bfs',/\b(?:bfs|breadth[- ]first search)\b/i],['heap',/\b(?:heap|priority queue)\b/i],['monotonic-stack',/\bmonotonic[- ]stack\b/i],['union-find',/\b(?:union[- ]find|disjoint set union|dsu)\b/i],['bit-manipulation',/\b(?:bit manipulation|bitmask)\b/i]]
-function strategyInfo(attempt){
+function strategyInfo(attempt,analysis){
  const selected=strategyById.get(attempt?.strategy)
  if(selected)return {...selected,id:attempt.strategy,source:'Recorded strategy'}
+ const detected=strategyById.get(analysis?.strategy)
+ if(detected)return {...detected,id:analysis.strategy,source:'Detected code pattern'}
  const matches=noteStrategies.filter(([,pattern])=>pattern.test(attempt?.approach||''))
  if(matches.length!==1)return null
  const [id]=matches[0]
@@ -161,48 +173,66 @@ function strategyInfo(attempt){
 }
 
 function strategyView(strategy) {
-  return strategy ? `<strong>${escapeHtml(strategy.label)}</strong><small>${escapeHtml(strategy.source)}</small><p>${escapeHtml(strategy.explanation)}</p>` : '<strong>Approach category not selected</strong><p>Record the strategy used for this attempt to get a more specific comparison.</p>'
+  return strategy ? `<strong>${escapeHtml(strategy.label)}</strong><small>${escapeHtml(strategy.source)}</small><p>${escapeHtml(strategy.explanation)}</p>` : '<strong>Approach category uncertain</strong><p>The code observations below can help identify the algorithm.</p>'
 }
 
 function signalsView(signals,hasCode=true) {
   return signals.length ? '<ul>'+signals.map(signal=>`<li><strong>${escapeHtml(signal.label)}</strong><p>${escapeHtml(signal.explanation)}</p></li>`).join('')+'</ul>' : `<p class="muted">${hasCode?'No additional supported code signals in this comparison.':'No saved code to inspect.'}</p>`
 }
 
-export function compareAttemptComplexity(own,partner,metric){
-  const left=recordedComplexity(own,metric),right=recordedComplexity(partner,metric)
-  const a=timeBasisLabel(own?.timeBasis),b=timeBasisLabel(partner?.timeBasis)
-  if(metric==='time'&&left.value&&right.value&&a&&b&&a!==b)return {kind:'unranked',explanation:`These time bounds describe different assumptions (${a} and ${b}). Compare the same case before deciding which scales better.`}
-  const comparison=compareComplexity(left.value,right.value,metric)
+export function compareAttemptComplexity(own,partner,metric,ownAnalysis,partnerAnalysis){
+  const left=solutionComplexity(own,metric,ownAnalysis),right=solutionComplexity(partner,metric,partnerAnalysis)
+  const a=timeBasisLabel(left.basis),b=timeBasisLabel(right.basis)
+  if(metric==='time'&&left.value&&right.value&&a&&b&&a!==b&&!left.automatic&&!right.automatic)return {kind:'unranked',explanation:`These time bounds describe different assumptions (${a} and ${b}). Compare the same case before deciding which scales better.`}
+  let comparison=compareComplexity(left.value,right.value,metric)
+  if(left.automatic||right.automatic)comparison={...comparison,explanation:comparison.explanation.replaceAll('stated','estimated')}
+  if(comparison.kind==='missing')return {...comparison,explanation:'A bound is unavailable for at least one solution. Check the analysis details or enter an optional correction.'}
+  if(metric==='time'&&left.value&&right.value&&a&&b&&a!==b)return {...comparison,explanation:comparison.explanation+` The estimates use ${a.toLowerCase()} and ${b.toLowerCase()} assumptions, so the worst-case ordering is uncertain.`}
   if(metric==='time'&&left.value&&right.value&&!!a!==!!b)return {...comparison,explanation:comparison.explanation+' One attempt’s time case is unspecified.'}
   return comparison
 }
 
-function metricView(label, metric, own, partner) {
-  const left = recordedComplexity(own,metric), right = recordedComplexity(partner,metric), result = compareAttemptComplexity(own,partner,metric)
-  const value = (item,attempt)=>item.value?`<code>${escapeHtml(item.value)}</code><small>${escapeHtml(item.source)}${metric==='time'&&timeBasisLabel(attempt?.timeBasis)?' · '+escapeHtml(timeBasisLabel(attempt.timeBasis)):''}</small>`:'<span class="muted">Not recorded</span>'
-  return `<section class="complexity-metric"><h4>${label}</h4><div class="complexity-values"><div class="complexity-value ${result.kind==='own'?'complexity-better':''}"><span>Your solution</span>${value(left,own)}</div><div class="complexity-value ${result.kind==='partner'?'complexity-better':''}"><span>Partner’s solution</span>${value(right,partner)}</div></div><p>${escapeHtml(result.explanation)}</p></section>`
+function analysisDetails(analysis,metric,item){
+  const auto=analysis?.[metric]
+  if(!auto)return ''
+  const label=!item.automatic&&auto.value?'<small>Automatic estimate · '+escapeHtml(auto.value)+'</small>':''
+  const reasons=auto.reasons?.length?'<ul class="complexity-reasons">'+auto.reasons.map(reason=>'<li>'+escapeHtml(reason)+'</li>').join('')+'</ul>':''
+  const uncertainties=auto.uncertainties?.length?'<ul class="complexity-uncertainties">'+auto.uncertainties.map(reason=>'<li>'+escapeHtml(reason)+'</li>').join('')+'</ul>':''
+  return label+reasons+uncertainties
 }
 
-function tradeoffView(own,partner){
-  const time=compareAttemptComplexity(own,partner,'time').kind
-  const space=compareAttemptComplexity(own,partner,'space').kind
+function metricView(label, metric, own, partner, ownAnalysis,partnerAnalysis) {
+  const left = solutionComplexity(own,metric,ownAnalysis), right = solutionComplexity(partner,metric,partnerAnalysis), result = compareAttemptComplexity(own,partner,metric,ownAnalysis,partnerAnalysis)
+  const value = (item,analysis)=> (item.value?`<code>${escapeHtml(item.value)}</code><small>${escapeHtml(item.source)}${metric==='time'&&timeBasisLabel(item.basis)?' · '+escapeHtml(timeBasisLabel(item.basis)):''}</small>`:'<span class="muted">Estimate unavailable</span>')+analysisDetails(analysis,metric,item)
+  return `<section class="complexity-metric"><h4>${label}</h4><div class="complexity-values"><div class="complexity-value ${result.kind==='own'?'complexity-better':''}"><span>Your solution</span>${value(left,ownAnalysis)}</div><div class="complexity-value ${result.kind==='partner'?'complexity-better':''}"><span>Partner’s solution</span>${value(right,partnerAnalysis)}</div></div><p>${escapeHtml(result.explanation)}</p></section>`
+}
+
+function tradeoffView(own,partner,ownAnalysis,partnerAnalysis){
+  const time=compareAttemptComplexity(own,partner,'time',ownAnalysis,partnerAnalysis).kind
+  const space=compareAttemptComplexity(own,partner,'space',ownAnalysis,partnerAnalysis).kind
   if(!['own','partner'].includes(time)||!['own','partner'].includes(space))return ''
   const faster=time==='own'?'Your solution':'Your partner’s solution', lowerSpace=space==='own'?'your solution':'your partner’s solution'
-  const summary=time===space?`${faster} has lower stated time and auxiliary-space growth under the recorded assumptions.`:`${faster} has lower stated time growth, while ${lowerSpace} has lower stated auxiliary-space growth. This is a useful speed–memory trade-off to discuss.`
+  const summary=time===space?`${faster} has lower time and auxiliary-space growth under the compared assumptions.`:`${faster} has lower time growth, while ${lowerSpace} has lower auxiliary-space growth under the compared assumptions. This is a useful speed–memory trade-off to discuss.`
   return `<div class="complexity-tradeoff"><strong>Combined comparison</strong><p>${escapeHtml(summary)}</p></div>`
 }
 
 export function approachComparisonView(own, partner, partnerName, options = {}) {
-  const {open=false,editButton=''} = options
-  const timeLeft=recordedComplexity(own,'time').value, timeRight=recordedComplexity(partner,'time').value
+  const {open=false,editButton='',ownAnalysis=own?analyzeCppComplexity(own.cpp):null,partnerAnalysis=partner?analyzeCppComplexity(partner.cpp):null} = options
+  const timeLeft=solutionComplexity(own,'time',ownAnalysis).value, timeRight=solutionComplexity(partner,'time',partnerAnalysis).value
   const preview=timeLeft&&timeRight?`<span>${escapeHtml(timeLeft)} · ${escapeHtml(timeRight)}</span>`:''
-  let body = `<div class="approach-comparison-body"><p class="muted">Compare the Big-O bounds you recorded for these attempts. Code observations help explain trade-offs and depend on how the operations are used.</p>${metricView('Time complexity','time',own,partner)}${metricView('Auxiliary space complexity','space',own,partner)}${tradeoffView(own,partner)}${editButton}`
+  let body = `<div class="approach-comparison-body"><p class="muted">Automatic estimates are calculated on your device from decrypted C++ code. The analysis shows its assumptions and leaves unsupported bounds uncertain. Optional recorded estimates can override them.</p>${metricView('Time complexity','time',own,partner,ownAnalysis,partnerAnalysis)}${metricView('Auxiliary space complexity','space',own,partner,ownAnalysis,partnerAnalysis)}${tradeoffView(own,partner,ownAnalysis,partnerAnalysis)}${editButton}`
   if (partner) {
-    const a=strategyInfo(own), b=strategyInfo(partner), ownSignals=observedCodeSignals(own?.cpp), peerSignals=observedCodeSignals(partner.cpp)
+    const a=strategyInfo(own,ownAnalysis), b=strategyInfo(partner,partnerAnalysis), ownSignals=observedCodeSignals(own?.cpp), peerSignals=observedCodeSignals(partner.cpp)
     const common=ownSignals.filter(signal=>peerSignals.some(other=>other.id===signal.id)), leftOnly=ownSignals.filter(signal=>!common.some(other=>other.id===signal.id)), rightOnly=peerSignals.filter(signal=>!common.some(other=>other.id===signal.id))
-    const comparison=a&&b?(a.id===b.id?`Both attempts identify ${a.label}. The implementation and data structures can still affect the costs.`:`${a.source==='Recorded strategy'?'You selected':'Your notes mention'} ${a.label}. ${partnerName}${b.source==='Recorded strategy'?' selected':'’s notes mention'} ${b.label}.`):'Choose an approach category for each submission to compare the strategies directly.'
+    const comparison=a&&b?(a.id===b.id?`Both attempts identify ${a.label}. The implementation and data structures can still affect the costs.`:`${a.source==='Recorded strategy'?'You selected':a.source==='Detected code pattern'?'Your code suggests':'Your notes mention'} ${a.label}. ${partnerName}${b.source==='Recorded strategy'?' selected':b.source==='Detected code pattern'?'’s code suggests':'’s notes mention'} ${b.label}.`):'The code observations provide clues when the strategy cannot be identified reliably.'
     const ownCode=typeof own?.cpp==='string'&&!!own.cpp.trim(),partnerCode=typeof partner.cpp==='string'&&!!partner.cpp.trim()
     body += `<section class="approach-strategies"><h4>Approach differences</h4><p>${escapeHtml(comparison)}</p><div class="approach-strategy-grid"><div><span>Your strategy</span>${strategyView(a)}</div><div><span>${escapeHtml(partnerName)}’s strategy</span>${strategyView(b)}</div></div><h4>What the code reveals</h4><div class="approach-strategy-grid"><div><span>${partnerCode?'Only in your code':'Observed in your code'}</span>${signalsView(leftOnly,ownCode)}</div><div><span>${ownCode?'Only in':'Observed in'} ${escapeHtml(partnerName)}’s code</span>${signalsView(rightOnly,partnerCode)}</div></div>${common.length?`<div class="approach-common"><span>Shared code signals</span>${signalsView(common)}</div>`:''}</section>`
   } else body += '<p class="muted">Your partner’s analysis will appear here after both attempts have been logged and their shared details sync.</p>'
   return `<details class="approach-comparison" data-approach-comparison${open?' open':''}><summary><span><strong>Compare complexity &amp; approaches</strong><small>Time, auxiliary space and strategy trade-offs</small></span>${preview}</summary>${body}</div></details>`
+}
+
+export function automaticAnalysisPreview(analysis){
+  if(!analysis)return '<div class="automatic-analysis-title"><strong>Automatic code analysis</strong><span>On-device</span></div><p class="muted">Paste your C++ solution to estimate time and auxiliary space automatically.</p>'
+  const value=metric=>{const item=analysis?.[metric];return `<div><span>${metric==='time'?'Time complexity':'Auxiliary space'}</span><strong>${escapeHtml(item?.value||'Uncertain')}</strong><small>${escapeHtml(item?.reasons?.[0]||item?.uncertainties?.[0]||'Paste C++ code to analyse.')}</small></div>`}
+  return `<div class="automatic-analysis-title"><strong>Automatic code analysis</strong><span>On-device</span></div><div class="automatic-analysis-grid">${value('time')}${value('space')}</div>`
 }

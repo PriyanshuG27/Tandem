@@ -2947,6 +2947,16 @@ dialog:has(.comparison-layout) {
 .complexity-inputs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
 .complexity-inputs input { width: 100%; min-width: 0; font-family: 'Geist Mono', Consolas, monospace; }
 .attempt-analysis-fields p { font-size: .77rem; line-height: 1.5; }
+.automatic-analysis-preview { margin: 12px 0; padding: 10px; border: 1px solid color-mix(in srgb,var(--accent) 30%,var(--line)); border-radius: 10px; background: color-mix(in srgb,var(--accent) 5%,var(--surface)); }
+.automatic-analysis-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.automatic-analysis-title strong { font-size: .85rem; }
+.automatic-analysis-title > span { font-size: .68rem; color: var(--accent); }
+.automatic-analysis-preview > p { margin: 0; font-size: .8rem; }
+.automatic-analysis-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.automatic-analysis-grid > div { min-width: 0; display: grid; gap: 4px; align-content: start; border: 1px solid var(--line); background: var(--raised); border-radius: 8px; padding: 9px; overflow-wrap: anywhere; }
+.automatic-analysis-grid > div > span { font-size: .73rem; color: var(--muted); }
+.automatic-analysis-grid > div > strong { font: 650 .98rem/1.4 'Geist Mono', Consolas, monospace; color: var(--fg); }
+.automatic-analysis-grid small { font-size: .72rem; color: var(--muted); line-height: 1.5; }
 .approach-comparison { grid-column: 1 / -1; min-width: 0; border: 1px solid var(--study-border); background: var(--surface); border-radius: 12px; overflow: hidden; }
 .approach-comparison > summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 13px 15px; cursor: pointer; list-style: none; }
 .approach-comparison > summary::-webkit-details-marker { display: none; }
@@ -2968,6 +2978,8 @@ dialog:has(.comparison-layout) {
 .complexity-value > span:first-child, .approach-strategy-grid > div > span, .approach-common > span { color: var(--muted); font-size: .73rem; font-weight: 600; }
 .complexity-value code { color: var(--fg); font: 650 clamp(.9rem,1.4vw,1.12rem)/1.5 'Geist Mono', Consolas, monospace; overflow-wrap: anywhere; }
 .complexity-value small, .approach-strategy-grid small { color: var(--muted); font-size: .68rem; }
+.complexity-reasons,.complexity-uncertainties { margin: 5px 0 0; padding-left: 16px; display: grid; gap: 4px; font-size: .75rem; line-height: 1.5; color: var(--muted); }
+.complexity-uncertainties { color: var(--warn); }
 .complexity-value.complexity-better { border-color: color-mix(in srgb,var(--success) 65%,var(--line)); background: color-mix(in srgb,var(--success) 9%,var(--surface)); }
 .complexity-value.complexity-better code { color: var(--success); }
 .complexity-tradeoff { padding: 12px; border: 1px solid color-mix(in srgb,var(--accent) 35%,var(--line)); background: color-mix(in srgb,var(--accent) 7%,var(--surface)); border-radius: 10px; }
@@ -2982,4 +2994,4 @@ dialog:has(.comparison-layout) {
 @container (max-width: 480px) { .question-solutions .complexity-values, .question-solutions .approach-strategy-grid { grid-template-columns: 1fr; } }
 @container (max-width: 480px) { .question-solutions .comparison-history-partner { grid-column: 1; } }
 @container (max-width: 480px) { .question-solutions .comparison-layout { grid-template-columns: 1fr; } }
-@media (max-width: 680px) { .comparison-layout { grid-template-columns: 1fr; } .comparison-history-partner { grid-column: 1; } .complexity-inputs, .complexity-values, .approach-strategy-grid { grid-template-columns: 1fr; } }
+@media (max-width: 680px) { .comparison-layout { grid-template-columns: 1fr; } .comparison-history-partner { grid-column: 1; } .complexity-inputs, .complexity-values, .approach-strategy-grid, .automatic-analysis-grid { grid-template-columns: 1fr; } }
