@@ -12,6 +12,7 @@ import {createSaveQueue} from './sync.js'
 import {cacheSnapshot,writePending,clearPending,storedPending,pendingForProfile,sameStudyState} from './offline.js'
 import {topicFor,adaptivePlan,nextReview,localDay,shiftDay,attempts,activityByDay,streak,cleanTeam,cleanAvailability,mistakeKinds,weekDays,hasSolved,coldCandidates,mixedPractice,cleanPractice,quickOutcome} from './study-tools.js'
 import {activityView,recapView,weaknessView,teamView,adaptiveView,reviewView,journalView} from './study-ui.js'
+import {highlightCpp,codeComparisonView} from './code-comparison.js'
 const $=s=>document.querySelector(s),app=$('#app'),modal=$('#modal'),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const ic=(k,n=20)=>'<svg aria-hidden="true" viewBox="0 0 24 24" width="'+n+'" height="'+n+'" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+(icons[k]||'')+'</svg>'
 const btn=(a,t,i='',style='btn')=>'<button type="button" class="'+style+'" data-a="'+a+'">'+(i?ic(i,17):'')+t+'</button>'
@@ -338,23 +339,38 @@ function lesson(){
 }
 const hasQuestionAttempts=problem=>!!(latest(problem)||latest(problem,peer?.records||{}))
 function emptyAttemptHistory(){return hasQuestionAttempts(id)?'':'<section class="attempt-history"><h3>Attempt history</h3><p class="muted">No attempts yet.</p></section>'}
-function history(i,records=S.records,featured=false){
- const own=records===S.records
- const entries=(records[i]||[]).map((attempt,index)=>{
-  const code=typeof attempt.cpp==='string'&&attempt.cpp.trim()?'<pre class="attempt-code" tabindex="0" aria-label="Submitted C++ code"><code>'+esc(attempt.cpp)+'</code></pre>':''
-  const explanation=attempt.approach?'<p class="attempt-approach">'+esc(attempt.approach)+'</p>':''
-  const empty=own?'No code saved.':Object.hasOwn(attempt,'cpp')?'No code was saved for this attempt.':'Waiting for the shared attempt to sync.'
-  const edit=own?btn('editAttemptCode:'+index,code?'Edit shared code':'Add code','Code','btn attempt-edit'):''
-  return {hasCode:!!code,html:'<div class="entry shared-attempt"><div class="attempt-heading">'+status(attempt)+' <small>'+when(attempt.time)+'</small></div>'+explanation+(code||'<p class="muted">'+empty+'</p>')+edit+'</div>'}
- }).reverse()
+function comparedAttempts(problem,records){
+ return (records[problem]||[]).map((attempt,index)=>({attempt,index,code:typeof attempt.cpp==='string'&&attempt.cpp.trim()?attempt.cpp:''})).reverse()
+}
+function featuredAttempt(entries){return entries.find(entry=>entry.code)||entries[0]}
+function attemptEntry(entry,own,showCode=true){
+ if(!entry)return '<p class="muted">No attempts yet.</p>'
+ const {attempt,index,code}=entry
+ const explanation=attempt.approach?'<p class="attempt-approach">'+esc(attempt.approach)+'</p>':''
+ const empty=own?'No code saved.':Object.hasOwn(attempt,'cpp')?'No code was saved for this attempt.':'Waiting for the shared attempt to sync.'
+ const codeView=showCode?(code?'<pre class="attempt-code" tabindex="0" aria-label="Submitted C++ code"><code>'+highlightCpp(code)+'</code></pre>':'<p class="muted">'+empty+'</p>'):''
+ const edit=own?btn('editAttemptCode:'+index,code?'Edit shared code':'Add code','Code','btn attempt-edit'):''
+ return '<div class="entry shared-attempt"><div class="attempt-heading">'+status(attempt)+' <small>'+when(attempt.time)+'</small></div>'+explanation+codeView+edit+'</div>'
+}
+function otherAttempts(entries,primary,own){
+ const others=entries.filter(entry=>entry!==primary)
+ return others.length?'<details class="other-attempts"><summary>Other attempts ('+others.length+')</summary>'+others.map(entry=>attemptEntry(entry,own)).join('')+'</details>':''
+}
+function history(entries,own,featured){
  if(!entries.length)return '<p class="muted">No attempts yet.</p>'
- if(!featured||entries.length===1)return entries.map(entry=>entry.html).join('')
- const selected=Math.max(0,entries.findIndex(entry=>entry.hasCode)),[primary]=entries.splice(selected,1)
- return primary.html+'<details class="other-attempts"><summary>Other attempts ('+entries.length+')</summary>'+entries.map(entry=>entry.html).join('')+'</details>'
+ if(!featured)return entries.map(entry=>attemptEntry(entry,own)).join('')
+ const primary=featuredAttempt(entries)
+ return attemptEntry(primary,own)+otherAttempts(entries,primary,own)
 }
 function comparisonMarkup(problem,featured=false){
- const partnerContent=!peer?'<p class="muted">Connect and verify your study partner to share solutions.</p>'+btn('invite','Study room','Users'):!latest(problem)?'<p class="muted">Log your own attempt to unlock your partner’s shared solution.</p>':history(problem,peer.records,featured)
- return '<section class="comparison-column"><h3>'+avatar(me())+(featured?'Your solution':'Your attempts')+'</h3>'+history(problem,S.records,featured)+'</section><section class="comparison-column"><h3>'+avatar(peer?.name||'Partner','second')+esc(peer?.name||'Partner')+'</h3>'+partnerContent+'</section>'
+ const own=comparedAttempts(problem,S.records),unlocked=!!(peer&&latest(problem)),partner=unlocked?comparedAttempts(problem,peer.records):[]
+ const left=featuredAttempt(own),right=featuredAttempt(partner),canCompare=!!(left?.code&&right?.code)
+ const ownContent=canCompare?attemptEntry(left,true,false):history(own,true,featured)
+ const partnerContent=!peer?'<p class="muted">Connect and verify your study partner to share solutions.</p>'+btn('invite','Study room','Users'):!unlocked?'<p class="muted">Log your own attempt to unlock your partner’s shared solution.</p>':canCompare?attemptEntry(right,false,false):history(partner,false,featured)
+ const columns='<section class="comparison-column"><h3>'+avatar(me())+(featured||canCompare?'Your solution':'Your attempts')+'</h3>'+ownContent+'</section><section class="comparison-column"><h3>'+avatar(peer?.name||'Partner','second')+esc(peer?.name||'Partner')+'</h3>'+partnerContent+'</section>'
+ if(!canCompare)return columns
+ const ownHistory=otherAttempts(own,left,true),partnerHistory=otherAttempts(partner,right,false)
+ return columns+codeComparisonView(left.code,right.code,peer.name)+(ownHistory?'<div class="comparison-history comparison-history-own">'+ownHistory+'</div>':'')+(partnerHistory?'<div class="comparison-history comparison-history-partner">'+partnerHistory+'</div>':'')
 }
 function questionSolutions(problem){
  if(!hasQuestionAttempts(problem))return ''

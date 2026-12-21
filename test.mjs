@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {alignCodeLines,highlightCppLines,codeComparisonView} from './public/code-comparison.js'
 import {examples,trace} from './public/trace.js'
 import {extraExamples} from './public/extra-traces.js'
 import {curriculum} from './curriculum.mjs'
@@ -48,3 +49,27 @@ for(const id of ids){
  assert.ok(!recallView(props).includes(safe(g.answer)));assert.ok(recallView({...props,followupOpen:true}).includes(safe(g.answer)))
 }
 console.log('All 515 lesson coaches, follow-up answers, progressive hints, explanations, code annotations and recall views passed.')
+
+const ownCode='int solve() {\n  int unused = 0;\n  return 1;\n}'
+const partnerCode='int solve() {\n  return 2;\n  // another line\n}'
+const aligned=alignCodeLines(ownCode,partnerCode)
+assert.deepEqual(aligned.map(row=>row.kind),['same','removed','changed','added','same'])
+assert.deepEqual(aligned[2],{left:2,right:1,kind:'changed'})
+assert.ok(alignCodeLines('int x;\r\nreturn x;','int x;\nreturn x;').every(row=>row.kind==='same'))
+assert.deepEqual(alignCodeLines('return 1;','int x = 0;\nreturn 2;').map(row=>row.kind),['added','changed'])
+const highlighted=highlightCppLines('vector<int> v; /* first\nsecond */ int n = 42;\nconst auto s = R"(// <script>)";')
+assert.match(highlighted[0],/toktype">vector<\/span>/)
+assert.match(highlighted[0],/tokkw">int<\/span>/)
+assert.match(highlighted[1],/tokcomment">second \*\/<\/span>/)
+assert.match(highlighted[1],/tokval">42<\/span>/)
+assert.match(highlighted[2],/tokval">R&quot;\(\/\/ &lt;script&gt;\)&quot;<\/span>/)
+const diff=codeComparisonView(ownCode,partnerCode,'<img src=x>')
+assert.match(diff,/1 changed/);assert.match(diff,/1 only yours/);assert.match(diff,/1 only partner/)
+assert.match(diff,/diff-word[^>]*><span class="tokval">1<\/span><\/mark>/)
+assert.ok(diff.includes('&lt;img src=x&gt;'));assert.ok(!diff.includes('<img'))
+assert.match(codeComparisonView('a','a','Partner'),/Identical code/)
+const largeLeft=Array.from({length:1600},(_,i)=>'left '+i),largeRight=Array.from({length:1600},(_,i)=>'right '+i)
+const largeDiff=alignCodeLines(largeLeft.join('\n'),largeRight.join('\n'))
+assert.deepEqual(largeDiff.filter(row=>row.left!==null).map(row=>largeLeft[row.left]),largeLeft)
+assert.deepEqual(largeDiff.filter(row=>row.right!==null).map(row=>largeRight[row.right]),largeRight)
+console.log('Partner code syntax highlighting, line alignment, differences, escaping, identical submissions and large input bounds passed.')
