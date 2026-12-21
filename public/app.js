@@ -101,6 +101,7 @@ let interactionOrigin=null
 const motionAllowed=motionEnabled
 function popup(title,html){
  const source=interactionOrigin?.isConnected?interactionOrigin.getBoundingClientRect():null
+ delete modal.dataset.compareProblem
  modal.classList.toggle('settings-dialog',title==='Settings')
  modal.innerHTML='<div class="between"><h2>'+title+'</h2>'+ib('close','X','Close')+'</div>'+html
  if(modal.open)return
@@ -169,7 +170,7 @@ if(motionAllowed()&&previousPage==='today'&&page==='today'){
 function field(l,input){return '<label>'+l+input+'</label>'}
 function status(a){return !a?'<span class="muted">Pending</span>':'<span class="'+(a.result==='Stuck'?'warn':'success')+'">'+esc(a.result)+' · '+fmt(a.seconds)+'</span>'}
 function pair(){
-return '<div class="pair"><div>'+avatar(me())+'<b>'+esc(me())+'</b></div>'+status(latest(id))+'</div>'+(peer?'<div class="pair"><div>'+avatar(peer.name,'second')+'<b>'+esc(peer.name)+'</b></div>'+status(latest(id,peer.records))+'</div>':btn('invite','Add your study partner','UserRoundPlus','addpeer'))
+return '<div class="pair"><div>'+avatar(me())+'<b>'+esc(me())+'</b></div>'+status(latest(id))+'</div>'+(peer?'<div class="pair"><div>'+avatar(peer.name,'second')+'<b>'+esc(peer.name)+'</b></div>'+status(latest(id,peer.records))+'</div>'+btn('compare','Compare solutions','Code','btn partner-code-link'):btn('invite','Add your study partner','UserRoundPlus','addpeer'))
 }
 const guides=new Map(),coachSessions=new Map(),manualDrafts=new Map()
 let traceCatalogPromise,liveExecution,traceClock
@@ -327,7 +328,7 @@ function lesson(){
  const q=L[id]
  if(tab==='Visualise')return '<div class="exec-launch"><span class="exec-launch-icon">'+ic('MonitorPlay',25)+'</span><div><strong>Live C++ visualiser</strong><p>Run any valid custom input and follow the actual data, source and reasoning.</p></div>'+btn('execOpen','Open visualiser','Play','primary')+'</div>'+stage()
  if(tab==='Notes')return '<div class="reading notebook-panel"><div class="notebook-head"><h2>Private notebook</h2><span>'+ic('LockKeyhole',15)+' Encrypted on your device</span></div><p>Only you can read these notes.</p><textarea id="note" rows="9" placeholder="What helped you spot this pattern?">'+esc(drafts[id]??S.notes[id])+'</textarea>'+btn('note','Save notes','Check','primary')+'</div>'
- if(!q)return '<div class="reading"><h2>Your task</h2><p>Try the problem on LeetCode. You can time and log the attempt here.</p>'+lc(id)+'</div>'
+ if(!q)return '<div class="reading"><h2>Your task</h2><p>Try the problem on LeetCode. You can time and log the attempt here.</p>'+lc(id)+'<section class="attempt-history"><h3>Attempt history</h3>'+history(id)+'</section></div>'
  const guide=guideFor(id),session=coachSession(),shared={question:q,guide,esc,btn,ic}
  if(tab==='Practice')return '<article class="coach-page practice-page"><div class="coach-intro"><span class="coach-eyebrow">INDEPENDENT PRACTICE</span><h2>Your task</h2><p>'+esc(q[0])+'</p><p class="muted">Read the full constraints on LeetCode and sketch an approach before opening help.</p><div class="coach-actions">'+lc(id)+btn('tab:Hints','Get progressive hints','Lightbulb','btn')+btn('tab:Recall','Test pattern recognition','Lightbulb','btn')+'</div></div><section class="attempt-history"><div class="between"><h3>Attempt history</h3>'+ic('History',18)+'</div>'+history(id)+'</section></article>'
  if(tab==='Hints')return hintsView({...shared,depth:hintDepth(),showHinglish:!!session.hinglish})
@@ -335,7 +336,40 @@ function lesson(){
  if(tab==='Recall')return recallView({...shared,selected:session.choice,followupOpen:!!session.followup})
  requestTraceSamples();return explanationView({...shared,related:coachRelated(q),concrete:workedExecutionView(traceSamples[id],q,esc,btn)})
 }
-function history(i,r=S.records){return (r[i]||[]).slice().reverse().map(a=>'<div class="entry">'+status(a)+' <small>'+when(a.time)+'</small><p>'+esc(a.approach)+'</p>'+(a.cpp?'<details><summary>View code</summary><pre>'+esc(a.cpp)+'</pre></details>':'')+'</div>').join('')||'<p class="muted">No attempts yet.</p>'}
+function history(i,records=S.records,comparison=false){
+ const own=records===S.records
+ return (records[i]||[]).map((attempt,index)=>{
+  const code=attempt.cpp?.trim()?'<pre class="attempt-code"><code>'+esc(attempt.cpp)+'</code></pre>':''
+  const explanation=attempt.approach?'<p class="attempt-approach">'+esc(attempt.approach)+'</p>':''
+  const empty=own?'No code saved.':Object.hasOwn(attempt,'cpp')?'No code was saved for this attempt.':'Waiting for the shared attempt to sync.'
+  const edit=own?btn('editAttemptCode:'+index,code?'Edit shared code':'Add code','Code','btn attempt-edit'):''
+  return '<div class="entry shared-attempt"><div class="attempt-heading">'+status(attempt)+' <small>'+when(attempt.time)+'</small></div>'+explanation+(code?(comparison?code:'<details><summary>View code</summary>'+code+'</details>'):'<p class="muted">'+empty+'</p>')+edit+'</div>'
+ }).reverse().join('')||'<p class="muted">No attempts yet.</p>'
+}
+function comparisonMarkup(problem){
+ const partnerContent=!peer?'<p class="muted">Connect and verify your study partner to share solutions.</p>'+btn('invite','Study room','Users'):!latest(problem)?'<p class="muted">Log your own attempt to unlock your partner’s shared solution.</p>':history(problem,peer.records,true)
+ return '<section class="comparison-column"><h3>'+avatar(me())+'Your attempts</h3>'+history(problem,S.records,true)+'</section><section class="comparison-column"><h3>'+avatar(peer?.name||'Partner','second')+esc(peer?.name||'Partner')+'</h3>'+partnerContent+'</section>'
+}
+function comparisonProblem(){return modal.open&&Number(modal.dataset.compareProblem)||null}
+let comparisonHtml=''
+function renderComparison(){
+ const problem=comparisonProblem(),content=$('#comparison-content')
+ if(problem&&content){const html=comparisonMarkup(problem);if(comparisonHtml!==html){content.innerHTML=html;comparisonHtml=html}}
+}
+function openComparison(problem){
+ comparisonHtml=comparisonMarkup(problem)
+ popup('Compare solutions · #'+problem,'<div class="comparison-toolbar"><span>'+ic('LockKeyhole',16)+' Shared code is encrypted</span>'+btn('refreshComparison','Refresh','RotateCcw')+'</div><p id="comparison-status" class="muted" role="status"></p><div id="comparison-content" class="comparison-layout">'+comparisonHtml+'</div>')
+ modal.dataset.compareProblem=String(problem)
+ refreshComparison()
+}
+let editingSharedAttempt=null
+function editAttemptCode(index){
+ const problem=comparisonProblem()||id,attempt=S.records[problem]?.[index]
+ if(!attempt)return
+ editingSharedAttempt={problem,index,time:attempt.time,fromComparison:!!comparisonProblem()}
+ popup('Edit shared solution · #'+problem,'<p>Your partner can read this after logging their own attempt.</p>'+field('Your C++ code','<textarea class="attempt-code-input" id="shared-attempt-code" rows="10" maxlength="'+Math.max(16000,attempt.cpp?.length||0)+'" placeholder="Paste your solution from LeetCode">'+esc(attempt.cpp)+'</textarea>')+field('Approach to share','<textarea id="shared-attempt-approach" rows="3">'+esc(attempt.approach)+'</textarea>')+btn('saveAttemptCode','Save shared solution','Check','primary'))
+}
+modal.addEventListener('close',()=>{if(!modal.open&&modal.dataset.compareProblem){delete modal.dataset.compareProblem;if(page==='desk')render()}})
 const deskTabIcons={Practice:'Target',Hints:'Lightbulb',Visualise:'MonitorPlay',Lesson:'BookOpen','C++':'Code',Recall:'BrainCircuit',Notes:'NotebookPen'}
 const timerButton=(klass='time')=>'<button type="button" data-a="clock" title="Start or pause your timer" aria-label="Start or pause your timer" class="'+klass+'">'+ic(clock.start?'Pause':'Play',20)+'<span data-clock></span></button>'
 function updateTimerButtons(running){
@@ -671,13 +705,30 @@ let v=await decryptSnapshot(wrap,raw,U)
 if(saving||saveQueue.status().dirty||v.version<U.version)return
 let old=JSON.stringify(peer),changed=v.version>U.version
 const roomChanged=v.peerPublic!==U.peerPublic||v.pairTag!==U.pairTag||v.handshake?.confirmed!==U.handshake?.confirmed||v.hasInvite!==U.hasInvite||v.pairError!==U.pairError
-if((changed||old!==JSON.stringify(v.partner))&&!body&&!force&&(modal.open||document.activeElement?.matches('input,textarea,select')||playing))return
+const comparing=!!comparisonProblem(),partnerChanged=old!==JSON.stringify(v.partner)
+if((changed||partnerChanged)&&!body&&!force&&!comparing&&(modal.open||document.activeElement?.matches('input,textarea,select')||playing))return
 if(changed){S={records:{},notes:{},chat:[],az:{},mocks:{},...v.state};if(S.practice)S.practice=cleanPractice(S.practice,rows);practiceOpen=practiceOpen&&!!S.practice?.active;day=S.day||1}
 U=v;peer=v.partner
-if((changed||roomChanged||old!==JSON.stringify(peer))&&!modal.open&&!document.activeElement.matches('input,textarea,select')&&!playing)render()
+if(comparing){if(changed||roomChanged||partnerChanged)renderComparison()}
+else if((changed||roomChanged||partnerChanged)&&!modal.open&&!document.activeElement.matches('input,textarea,select')&&!playing)render()
 }
-let checking=false
-async function poll(){if(document.hidden||checking||saving||saveQueue.status().dirty||!navigator.onLine)return;checking=true;try{await refresh()}catch{}finally{checking=false}}
+let checking=null,comparisonSync=null
+function comparisonStatus(message){if(comparisonProblem())$('#comparison-status').textContent=message}
+async function refreshComparison(){
+ if(!navigator.onLine){comparisonStatus('Offline · showing last saved solutions.');return}
+ comparisonStatus('Checking for encrypted updates…')
+ if(comparisonSync)return comparisonSync
+ comparisonSync=(async()=>{
+  try{await checking;await flushSaves();if(!comparisonProblem())return;await refresh();renderComparison();comparisonStatus('Up to date · automatically checks for updates.')}
+  catch{comparisonStatus('Could not sync. Your saved solutions will sync when the connection returns.')}
+ })().finally(()=>{comparisonSync=null})
+ return comparisonSync
+}
+async function poll(){
+ if(document.hidden||checking||comparisonSync||saving||saveQueue.status().dirty||!navigator.onLine)return
+ checking=refresh().then(()=>comparisonStatus('Up to date · automatically checks for updates.')).catch(()=>comparisonStatus('Connection unavailable · showing last saved solutions.')).finally(()=>{checking=null})
+ return checking
+}
 setInterval(poll,12000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()})
 function roomDialog(){
@@ -804,7 +855,7 @@ if(a==='log'){
  if(p){stopPracticeClock(p);queueSave('')}else{pause();rememberPosition()}
  stop();updateTimerButtons(false)
  const options=(p?.revealed?['Helped','Stuck']:hint&&!p?['Helped','Solo','Stuck']:['Solo','Helped','Stuck']).map(result=>btn('record:'+result,result==='Solo'?'Solved solo':result==='Helped'?'Solved with help':'Stuck','','quick-result '+(result===(p?.revealed||(!p&&hint)?'Helped':'Solo')?'primary':''))).join('')
- return popup('Log attempt · #'+problem,field('Time in minutes','<input id="minutes" type="number" min="0" max="1440" step="any" value="'+(elapsed()/60).toFixed(2)+'">')+'<details class="quick-details"><summary>Add notes, confidence or code (optional)</summary>'+field('Confidence','<select id="confidence"><option value="">Automatic</option><option value="1">1 — Could not explain it</option><option value="2">2 — Needed substantial help</option><option value="3">3 — Understand the approach</option><option value="4">4 — Could solve again</option><option value="5">5 — Can explain and adapt it</option></select>')+field('Approach to share','<textarea id="approach" rows="3" placeholder="What did you try?"></textarea>')+field('C++ code (optional)','<textarea id="cpp" rows="4" maxlength="16000"></textarea>')+'<details class="private-capture"><summary>Private mistake journal (optional)</summary>'+field('Mistake type','<select id="attemptMistakeKind">'+mistakeKinds.map(k=>'<option>'+esc(k)+'</option>').join('')+'</select>')+field('What went wrong?','<textarea id="attemptMistake" rows="3" maxlength="6000"></textarea>')+field('What to remember next time','<textarea id="attemptFix" rows="2" maxlength="6000"></textarea>')+'</details><p class="muted">Your partner can read your approach and code after logging their own attempt. Confidence and journal entries stay private.</p></details><div class="quick-results">'+options+'</div>'+(!p?btn('record:Old','Previously solved','','text'):'') )
+ return popup('Log attempt · #'+problem,field('Time in minutes','<input id="minutes" type="number" min="0" max="1440" step="any" value="'+(elapsed()/60).toFixed(2)+'">')+'<div class="attempt-share-fields">'+field('Your C++ code (optional)','<textarea class="attempt-code-input" id="cpp" rows="5" maxlength="16000" placeholder="Paste your solution from LeetCode"></textarea>')+field('Approach to share (optional)','<textarea id="approach" rows="2" placeholder="What did you try?"></textarea>')+'<p class="muted">Your partner can read your approach and code after logging their own attempt.</p></div><details class="quick-details"><summary>Confidence and private mistake (optional)</summary>'+field('Confidence','<select id="confidence"><option value="">Automatic</option><option value="1">1 — Could not explain it</option><option value="2">2 — Needed substantial help</option><option value="3">3 — Understand the approach</option><option value="4">4 — Could solve again</option><option value="5">5 — Can explain and adapt it</option></select>')+'<details class="private-capture"><summary>Private mistake journal (optional)</summary>'+field('Mistake type','<select id="attemptMistakeKind">'+mistakeKinds.map(k=>'<option>'+esc(k)+'</option>').join('')+'</select>')+field('What went wrong?','<textarea id="attemptMistake" rows="3" maxlength="6000"></textarea>')+field('What to remember next time','<textarea id="attemptFix" rows="2" maxlength="6000"></textarea>')+'</details><p class="muted">Confidence and journal entries stay private.</p></details><div class="quick-results">'+options+'</div>'+(!p?btn('record:Old','Previously solved','','text'):'') )
 }
 if(a==='record'){
  const p=currentPractice(),problem=p?p.ids[p.index]:id,m=Number($('#minutes').value),time=Date.now()
@@ -817,8 +868,17 @@ if(a==='record'){
  modal.close();if(result==='Solo'||result==='Helped')showSolveFeedback();if(p)return advancePractice(message)
  clock={};hint=0;pause();rememberPosition(false);clearTimeout(positionTimer);queueSave(message,true);return desk()
 }
-if(a==='compare'){if(!peer)return roomDialog()
-return popup('Compare · #'+id,'<h3>Your attempts</h3>'+history(id)+'<h3>'+esc(peer.name)+'</h3>'+(latest(id)?history(id,peer.records):'<p>Log your attempt first to reveal their approach.</p>'))}
+if(a==='compare')return openComparison(id)
+if(a==='refreshComparison')return refreshComparison()
+if(a==='editAttemptCode'&&Number.isInteger(j))return editAttemptCode(j)
+if(a==='saveAttemptCode'&&editingSharedAttempt){
+ const {problem,index,time,fromComparison}=editingSharedAttempt,attempt=S.records[problem]?.[index]
+ if(!attempt||attempt.time!==time)throw Error('This attempt changed. Reopen it and try again.')
+ attempt.cpp=$('#shared-attempt-code').value;attempt.approach=$('#shared-attempt-approach').value
+ editingSharedAttempt=null;queueSave('Shared solution saved',true)
+ if(fromComparison)return openComparison(problem)
+ modal.close();return render()
+}
 if(a==='invite'){roomDialog();poll();return}
 if(a==='copy')return copy(inviteCode())
 if(a==='checkPair'){await refresh(undefined,true);return roomDialog()}
