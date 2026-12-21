@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {alignCodeLines,highlightCppLines,codeComparisonView} from './public/code-comparison.js'
+import {compareComplexity,compareAttemptComplexity,recordedComplexity,observedCodeSignals,approachComparisonView} from './public/approach-comparison.js'
 import {examples,trace} from './public/trace.js'
 import {extraExamples} from './public/extra-traces.js'
 import {curriculum} from './curriculum.mjs'
@@ -73,3 +74,37 @@ const largeDiff=alignCodeLines(largeLeft.join('\n'),largeRight.join('\n'))
 assert.deepEqual(largeDiff.filter(row=>row.left!==null).map(row=>largeLeft[row.left]),largeLeft)
 assert.deepEqual(largeDiff.filter(row=>row.right!==null).map(row=>largeRight[row.right]),largeRight)
 console.log('Partner code syntax highlighting, line alignment, differences, escaping, identical submissions and large input bounds passed.')
+
+assert.equal(compareComplexity('O(n)','O(n²)','time').kind,'own')
+assert.match(compareComplexity('O(n)','O(n²)','time').explanation,/quadruples/)
+assert.equal(compareComplexity('O(n log n)','O(n)','time').kind,'partner')
+assert.equal(compareComplexity('O(log(n))','O(log n)','time').kind,'same')
+assert.equal(compareComplexity('O(n^0)','O(1)','space').kind,'same')
+assert.equal(compareComplexity('O(log^0 n)','O(1)','space').kind,'same')
+assert.equal(compareComplexity('O(n)','O(m)','time').kind,'unranked')
+assert.equal(compareComplexity('O(V+E)','O(E + V)','time').kind,'same')
+assert.equal(compareComplexity('O(n*m)','O(m*n)','space').kind,'same')
+assert.equal(compareComplexity('O(n*n + n)','O(n²)','time').kind,'same')
+assert.equal(compareComplexity('O(n + m)','O(n)','time').kind,'unranked')
+assert.equal(compareComplexity('O(n*log n + n)','O(n log n)','time').kind,'same')
+assert.equal(compareComplexity('O(2^n)','O(n!)','time').kind,'own')
+assert.equal(compareAttemptComplexity({timeComplexity:'O(n)',timeBasis:'average'},{timeComplexity:'O(n^2)',timeBasis:'worst'},'time').kind,'unranked')
+assert.equal(compareComplexity('O(n)','', 'space').kind,'missing')
+assert.deepEqual(recordedComplexity({approach:'Time: O(n log(n)), Auxiliary space: O(n)'},'time'),{value:'O(n log(n))',source:'From approach notes'})
+assert.deepEqual(recordedComplexity({approach:'I used a map with space O(k)'},'space'),{value:'O(k)',source:'From approach notes'})
+assert.deepEqual(recordedComplexity({timeComplexity:'n log n',approach:'Time: O(n)'},'time'),{value:'O(n log n)',source:'Recorded'})
+assert.equal(recordedComplexity({timeComplexity:'not sure'},'time').value,'')
+assert.equal(recordedComplexity({approach:'Time and space vary depending on inputs'},'time').value,'')
+const bruteAttempt={strategy:'brute-force',timeComplexity:'O(n²)',spaceComplexity:'O(1)',cpp:'for(int i=0;i<n;i++){for(int j=0;j<n;j++){} } // unordered_map<int,int>'}
+const hashAttempt={strategy:'hashing',timeComplexity:'O(n)',spaceComplexity:'O(n)',cpp:'unordered_map<int,int> counts; for(int i=0;i<n;i++){}'}
+assert.deepEqual(observedCodeSignals(bruteAttempt.cpp).map(signal=>signal.id),['loops-2'])
+assert.deepEqual(observedCodeSignals(hashAttempt.cpp).map(signal=>signal.id),['hash','loops-1'])
+assert.deepEqual(observedCodeSignals('/* unordered_map<int,int> */ auto text = R"(sort(v.begin(),v.end());)";').map(signal=>signal.id),[])
+const approachView=approachComparisonView(bruteAttempt,hashAttempt,'<img src=x>')
+assert.match(approachView,/speed–memory trade-off/)
+assert.match(approachView,/Hash containers/)
+assert.match(approachView,/Brute force/)
+assert.match(approachView,/complexity-better/)
+assert.ok(!approachView.includes('<img'));assert.ok(approachView.includes('&lt;img src=x&gt;'))
+assert.ok(!approachComparisonView(bruteAttempt,null,'Partner').includes('Hash containers'))
+console.log('Complexity comparison, recorded notes, safe growth ranking, strategy trade-offs and code observations passed.')

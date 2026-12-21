@@ -111,7 +111,7 @@ export async function encryptShared(pair,uid,version,name,state,room){
  const filtered=attempts.filter(validRecord)
  if(!filtered.length)continue
  records[id]=filtered.map(({time,result,seconds,hints})=>({time,result,seconds,hints:Number.isFinite(hints)?hints:0}))
- jobs.push((async()=>{const tag=await problemTag(pair,id);return [tag,await seal(pair.key,filtered.map(item=>({approach:text(item.approach,60000),cpp:text(item.cpp,60000)})),sharedContext(pair,uid,version,tag))]})())
+ jobs.push((async()=>{const tag=await problemTag(pair,id);return [tag,await seal(pair.key,filtered.map(item=>({approach:text(item.approach,60000),cpp:text(item.cpp,60000),strategy:text(item.strategy,40),timeComplexity:text(item.timeComplexity,100),spaceComplexity:text(item.spaceComplexity,100),timeBasis:text(item.timeBasis,20)})),sharedContext(pair,uid,version,tag))]})())
  }
  for(const [id,mock] of Object.entries(state.mocks||{}))if(validId(id)&&Number.isInteger(mock?.score))mocks[id]={score:mock.score}
  const chat=(state.chat||[]).filter(m=>m.room===room&&typeof m.text==='string'&&Number.isFinite(m.t)).map(({text,t})=>({text,t}))
@@ -132,7 +132,7 @@ export async function decryptPartner(pair,peer){
  const tag=await problemTag(pair,id)
  if(!shared.reveals?.[tag])return
  const details=await unseal(pair.key,shared.reveals[tag],sharedContext(pair,uid,version,tag))
- if(Array.isArray(details))records[id].forEach((item,index)=>{item.approach=text(details[index]?.approach,60000);item.cpp=text(details[index]?.cpp,60000)})
+ if(Array.isArray(details))records[id].forEach((item,index)=>{item.approach=text(details[index]?.approach,60000);item.cpp=text(details[index]?.cpp,60000);item.strategy=text(details[index]?.strategy,40);item.timeComplexity=text(details[index]?.timeComplexity,100);item.spaceComplexity=text(details[index]?.spaceComplexity,100);item.timeBasis=text(details[index]?.timeBasis,20)})
  })())
  }
  await Promise.all(jobs)
