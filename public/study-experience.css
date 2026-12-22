@@ -649,6 +649,23 @@ body[data-view='desk'] .layout:has(main.desk) {
   width: 20px;
   height: 20px;
 }
+.timer-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  min-width: 0;
+}
+.timer-reset.btn {
+  padding: 6px 9px;
+  font-size: .73rem;
+  gap: 5px;
+  color: var(--muted);
+}
+.timer-reset:hover { color: var(--accent); border-color: var(--accent); }
+.desk-mobile-session .timer-reset.icon { width: 30px; height: 30px; flex: none; }
+.desk-mobile-session > div { flex-wrap: wrap; }
 .session-state {
   display: inline-flex;
   align-items: center;
