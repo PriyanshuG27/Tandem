@@ -258,9 +258,9 @@ header{background:var(--bg)}.brand{letter-spacing:-.045em;font-weight:680}
 @media(max-width:680px){.study-page-head h1{font-size:2.05rem}.nav-indicator{border-radius:10px}}
 @supports (interpolate-size:allow-keywords){
  @media(prefers-reduced-motion:no-preference){
-  .block,.quick-details,.private-capture,.practice-panel details{interpolate-size:allow-keywords}
-  :is(.block,.quick-details,.private-capture,.practice-panel details)::details-content{block-size:0;opacity:0;overflow:clip;transition:block-size 260ms var(--motion),opacity 180ms ease,content-visibility 260ms allow-discrete}
-  :is(.block,.quick-details,.private-capture,.practice-panel details)[open]::details-content{block-size:auto;opacity:1}
+  :is(.block:not(.roadmap-phase),.quick-details,.private-capture,.practice-panel details){interpolate-size:allow-keywords}
+  :is(.block:not(.roadmap-phase),.quick-details,.private-capture,.practice-panel details)::details-content{block-size:0;opacity:0;overflow:clip;transition:block-size 260ms var(--motion),opacity 180ms ease,content-visibility 260ms allow-discrete}
+  :is(.block:not(.roadmap-phase),.quick-details,.private-capture,.practice-panel details)[open]::details-content{block-size:auto;opacity:1}
  }
 }
 

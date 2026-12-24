@@ -366,6 +366,7 @@ nav,
   overflow: hidden;
 }
 .view-map .block > summary {
+  border-bottom: 1px solid transparent;
   padding: 16px 8px;
   font-size: 0.99rem;
   font-weight: 650;
@@ -385,7 +386,7 @@ nav,
   white-space: nowrap;
 }
 .view-map .block[open] > summary {
-  border-bottom: 1px solid var(--line);
+  border-bottom-color: var(--line);
   color: var(--fg);
 }
 .view-map .maprow {

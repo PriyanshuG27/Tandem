@@ -296,8 +296,6 @@ export function installAccordionMotion() {
     const summary = event.target.closest('summary')
     const panel = summary?.parentElement
     if (
-      !motionEnabled() ||
-      !expressive() ||
       !(panel instanceof HTMLDetailsElement) ||
       !panel.matches(
         '.block,.exec-debug-details,.exec-input-preview,.manual-reference,.exec-input-help',
@@ -305,11 +303,22 @@ export function installAccordionMotion() {
       event.target.closest('a,button,input')
     )
       return
-    event.preventDefault()
     const running = detailsAnimations.get(panel)
-    const from = panel.getBoundingClientRect().height
     const open = running ? !running.open : !panel.open
+    const animate = motionEnabled() && expressive()
+    if (!animate && !running) return
+    event.preventDefault()
+    const from = panel.offsetHeight
     running?.animation.cancel()
+    const finish = () => {
+      panel.open = open
+      panel.style.removeProperty('height')
+      panel.style.removeProperty('overflow')
+      delete panel.dataset.accordionTarget
+      detailsAnimations.delete(panel)
+    }
+    if (!animate) return finish()
+    panel.dataset.accordionTarget = String(open)
     panel.open = true
     panel.style.removeProperty('height')
     const computed = getComputedStyle(panel)
@@ -320,8 +329,8 @@ export function installAccordionMotion() {
       'borderBottomWidth',
     ].reduce((sum, key) => sum + (parseFloat(computed[key]) || 0), 0)
     const to = open
-      ? panel.getBoundingClientRect().height
-      : summary.getBoundingClientRect().height + edges
+      ? panel.offsetHeight
+      : summary.offsetHeight + edges
     panel.style.height = to + 'px'
     panel.style.overflow = 'hidden'
     const animation = panel.animate(
@@ -332,10 +341,7 @@ export function installAccordionMotion() {
     animation.finished
       .then(() => {
         if (detailsAnimations.get(panel)?.animation !== animation) return
-        panel.open = open
-        panel.style.removeProperty('height')
-        panel.style.removeProperty('overflow')
-        detailsAnimations.delete(panel)
+        finish()
       })
       .catch(() => {})
   })

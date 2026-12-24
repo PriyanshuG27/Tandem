@@ -2,9 +2,9 @@ import {recoveryMaterial,inviteMaterial,shortInvitation,shortJoin,normaliseShort
 import {cacheSnapshot,offlineSnapshots,removeSnapshot} from './offline.js'
 const app=document.querySelector('#app')
 export let initialSnapshot=null
-export let initialAssets=null
+export let initialData=null
 export let initialOffline=false,offlineAuthProof=null
-const preloadAssets=()=>Promise.all(['data.json','catalog.json'].map(path=>fetch(path).then(response=>response.json()))).catch(()=>null)
+const preloadData=()=>fetch('/data.json').then(response=>response.ok?response.json():null).catch(()=>null)
 let beforeLogout=async()=>{}
 export function waitBeforeLogout(callback){beforeLogout=callback}
 async function call(body,profile){
@@ -107,9 +107,9 @@ async function upgrade(snapshot){
  }
 }
 async function launch(result,offline=false){
- initialOffline=offline;initialSnapshot=result;initialAssets??=preloadAssets()
+ initialOffline=offline;initialSnapshot=result;initialData??=preloadData()
  await import('./app.js')
- initialSnapshot=null;initialAssets=null
+ initialSnapshot=null;initialData=null
 }
 async function openOffline(){
  let snapshots=[]
@@ -132,16 +132,24 @@ async function openOffline(){
 }
 async function open(){
  let result
- if(Object.keys(sessionStorage).some(key=>key.startsWith('tandem:wrap:')))initialAssets=preloadAssets()
  if(!navigator.onLine)return openOffline()
+ if(Object.keys(sessionStorage).some(key=>key.startsWith('tandem:wrap:'))){
+  initialData=preloadData()
+  const preload=document.createElement('link')
+  preload.rel='modulepreload';preload.href='/app.js'
+  document.head.append(preload)
+ }
  try{result=await call()}catch(error){if(error.status===401){login();return}if(!error.status||error.status>=500)return openOffline();throw error}
  if(result.legacy){await upgrade(result);return}
  cacheSnapshot(result).catch(()=>{})
  if(!rememberedWrap(result.profileId)){login('recover',result);return}
  return launch(result)
 }
-open().catch(e=>app.textContent='Unable to load Tandem. '+e.message)
-if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(()=>{})
+open().catch(e=>app.textContent='Unable to load Tandem. '+e.message).finally(()=>{
+ if(!('serviceWorker' in navigator)||!app.querySelector('.layout'))return
+ const register=()=>navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(()=>{})
+ setTimeout(()=>window.requestIdleCallback?requestIdleCallback(register,{timeout:2000}):register(),1000)
+})
 document.addEventListener('click',async e=>{
  if(e.target.closest('#logout')&&confirm('Sign out on this device?')){
  try{if(!navigator.onLine)throw Error('Reconnect to sign out. Closing this tab locks your study data.');await beforeLogout();await call({op:'logout'},app.dataset.profile);await removeSnapshot(app.dataset.profile).catch(()=>{});forgetWrap(app.dataset.profile);location.reload()}

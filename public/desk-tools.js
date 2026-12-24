@@ -1,0 +1,7 @@
+export {captureVisual,mountVisualLab} from './visual-lab.js'
+export {runTrace,cancelTrace,validateTraceInput,traceDialogView,traceFrameView,workedExecutionView} from './trace-ui.js'
+export {lessonGuide} from './lesson-coach.js'
+export {hintsView,explanationView,solutionView,recallView,lessonOutlineView} from './coach-ui.js'
+export {highlightCpp,codeComparisonView} from './code-comparison.js'
+export {strategyOptions,timeBasisOptions,solutionComplexity,approachComparisonView,automaticAnalysisPreview} from './approach-comparison.js'
+export {analyzeCppComplexity} from './cpp-complexity.js'

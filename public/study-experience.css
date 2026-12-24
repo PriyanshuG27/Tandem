@@ -2093,6 +2093,7 @@ dialog:has(.exec-dialog) > .between:first-child h2 {
   background: var(--accent);
   transform-origin: left;
 }
+.view-map { overflow-anchor: none; }
 .view-map .roadmap-phase {
   padding: 0 13px;
   border-color: var(--study-border);

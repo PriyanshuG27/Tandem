@@ -51,7 +51,7 @@ export function weeklyStats(records,now=Date.now(),offset=0){
 }
 export function topicFor(row,lesson){
  let pattern=row?.[4]||''
- if(/mock|rehearsal|final interview|mixed/i.test(pattern))pattern=lesson?.[9]||pattern
+ if(/mock|rehearsal|final interview|mixed/i.test(pattern))pattern=(typeof lesson==='string'?lesson:lesson?.[9])||pattern
  const rules=[
  [/window/i,'Sliding windows'],[/prefix|hash|frequenc|remainder|signature|mapping/i,'Prefix sums & hashing'],
  [/trie/i,'Tries'],[/backtrack|permutation|duplicate choices|partitioning|subset enumeration/i,'Backtracking'],

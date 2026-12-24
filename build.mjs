@@ -9,6 +9,9 @@ if(traceManifest.sourceHash!==sourceHash||traceManifest.wasmHash!==sha256(fs.rea
 fs.mkdirSync('dist',{recursive:true})
 const files=fs.readdirSync('public').filter(f=>/\.(js|json|txt|css|html|woff2|wasm|svg|png)$/.test(f)&&f!=='sw.js')
 for(const f of files)fs.copyFileSync('public/'+f,'dist/'+f)
+const data=JSON.parse(fs.readFileSync('public/data.json','utf8'))
+const patterns=Object.fromEntries(Object.entries(catalog).map(([id,lesson])=>[id,lesson[9]]))
+fs.writeFileSync('dist/data.json',JSON.stringify({...data,patterns}))
 fs.writeFileSync('dist/catalog.json',JSON.stringify(catalog))
 const offlineFiles=[...files,'catalog.json'].filter(f=>f!=='index.html'),assets=['/','/index.html',...offlineFiles.map(f=>'/'+f)]
 const hash=createHash('sha256')

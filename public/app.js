@@ -1,20 +1,13 @@
 import {motionEnabled,captureRows,animateRows,animateStudyPage,animateFiltered,installMotionFeedback,installPremiumPointer,installAccordionMotion,observePageReveals,animateCommandResults,captureDeskState,animateDeskState,observeLessonOutline} from './ui-motion.js'
-import {captureVisual,mountVisualLab} from './visual-lab.js'
-import {runTrace,cancelTrace,validateTraceInput,traceDialogView,traceFrameView,workedExecutionView} from './trace-ui.js'
 import {extraExamples,extraParameter,extraInputLabel} from './extra-traces.js'
 import icons from './icons.js'
 import {trace,examples} from './trace.js'
-import {lessonGuide} from './lesson-coach.js'
-import {hintsView,explanationView,solutionView,recallView,lessonOutlineView} from './coach-ui.js'
 import {activePair,decryptSnapshot,encryptPrivate,decryptPrivate,encryptShared,inviteMaterial,shortInvitation,shortJoin,normaliseShort,downloadRecovery,lockVault,recoveryMaterial,randomKey,rememberedWrap,rememberWrap,forgetWrap,seal,unseal} from './crypto.js'
-import {initialSnapshot,initialAssets,initialOffline,offlineAuthProof,waitBeforeLogout} from './gate.js'
+import {initialSnapshot,initialData,initialOffline,offlineAuthProof,waitBeforeLogout} from './gate.js'
 import {createSaveQueue} from './sync.js'
 import {cacheSnapshot,writePending,clearPending,storedPending,pendingForProfile,sameStudyState} from './offline.js'
 import {topicFor,adaptivePlan,nextReview,localDay,shiftDay,attempts,activityByDay,streak,cleanTeam,cleanAvailability,mistakeKinds,weekDays,hasSolved,coldCandidates,mixedPractice,cleanPractice,quickOutcome} from './study-tools.js'
 import {activityView,recapView,weaknessView,teamView,adaptiveView,reviewView,journalView} from './study-ui.js'
-import {highlightCpp,codeComparisonView} from './code-comparison.js'
-import {strategyOptions,timeBasisOptions,solutionComplexity,approachComparisonView,automaticAnalysisPreview} from './approach-comparison.js'
-import {analyzeCppComplexity} from './cpp-complexity.js'
 const $=s=>document.querySelector(s),app=$('#app'),modal=$('#modal'),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const ic=(k,n=20)=>'<svg aria-hidden="true" viewBox="0 0 24 24" width="'+n+'" height="'+n+'" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+(icons[k]||'')+'</svg>'
 const btn=(a,t,i='',style='btn')=>'<button type="button" class="'+style+'" data-a="'+a+'">'+(i?ic(i,17):'')+t+'</button>'
@@ -47,18 +40,30 @@ if(r.status===401||r.status===403){if(profileId)forgetWrap(profileId);location.r
 if(!r.ok){const error=Error((await r.json().catch(()=>({}))).error||'Cannot sync. Check the server and try again.');error.status=r.status;throw error}
 localMode=false
 return r.json()}
-const get=p=>fetch(p).then(r=>r.json())
-const [assets,initial]=await Promise.all([initialAssets||Promise.all([get('data.json'),get('catalog.json')]),initialSnapshot?Promise.resolve(initialSnapshot):api()])
-const [D,L]=assets||await Promise.all([get('data.json'),get('catalog.json')])
+async function get(path){
+ const response=await fetch(path)
+ if(!response.ok)throw Error('Study data could not load.')
+ return response.json()
+}
+const [D,initial]=await Promise.all([Promise.resolve(initialData).then(data=>data??get('/data.json')),initialSnapshot??api()])
+let L,deskTools,deskLoad,deskLoadError=false
+const lessonPattern=problem=>D.patterns?.[problem]??L?.[problem]?.[9]
+const loadDesk=()=>deskLoad??=Promise.all([get('/catalog.json'),import('./desk-tools.js')]).then(([catalog,tools])=>{
+ L=catalog;deskTools=tools
+ if(page==='desk')desk()
+},()=>{
+ deskLoad=null;deskLoadError=true
+ if(page==='desk')desk()
+})
 profileId=initial.profileId;app.dataset.profile=profileId
 let wrap=rememberedWrap(profileId),U,pendingRecovery
 try{U=await decryptSnapshot(wrap,initial)}catch(error){forgetWrap(profileId);location.reload();throw error}
 const storageKey=key=>'tandem:'+profileId+':'+key
 const rows=Object.fromEntries(D.bank.map(x=>[x[2],x]))
-const topics=Object.fromEntries(D.bank.map(row=>[row[2],topicFor(row,L[row[2]])]))
+const topics=Object.fromEntries(D.bank.map(row=>[row[2],topicFor(row,lessonPattern(row[2]))]))
 let S=U.state,peer=U.partner,day=S.day||1,page='today',id=sessionStorage[storageKey('last')]*1||560,tab='Visualise',step=2,playing,speed=1,hint=0,custom={},viewDay=day,filter='',search='',saving=false
 if(!rows[id])id=560
-if(!L[id]||id!==560){tab='Practice';step=0}
+if(id!==560){tab='Practice';step=0}
 S.records??={};S.notes??={};S.mocks??={};S.chat??=[];S.az??={}
 const legacyClockKeys=new Map()
 let journalMode='all',recapOffset=0,positionTimer=null,practiceOpen=false,chartMode='attempts'
@@ -184,10 +189,10 @@ const loadTraceSamples=()=>fetch('trace-samples.json').then(r=>r.ok?r.json():{})
 function stopTracePlayback(){clearInterval(traceClock);traceClock=null;if(liveExecution)liveExecution.playing=false}
 function renderLiveFrame(){
  const target=$('#exec-frame'),session=liveExecution;if(!session||!target)return
- const code=L[session.id][4],before=captureVisual(target,Number(target.dataset.index)!==session.index),active=document.activeElement,keyboardFocus=active?.matches(':focus-visible'),key=active?.closest('[data-a]')?.dataset.a,nodeKey=active?.closest('[data-viz-node]')?.dataset.vizNode,cellKey=active?.closest('[data-viz-cell]')?.dataset.vizCell
+ const code=L[session.id][4],before=deskTools.captureVisual(target,Number(target.dataset.index)!==session.index),active=document.activeElement,keyboardFocus=active?.matches(':focus-visible'),key=active?.closest('[data-a]')?.dataset.a,nodeKey=active?.closest('[data-viz-node]')?.dataset.vizNode,cellKey=active?.closest('[data-viz-cell]')?.dataset.vizCell
  const previewOpen=target.querySelector('.exec-input-preview')?.open,debugOpen=target.querySelector('.exec-debug-details')?.open,viewport=target.querySelector('.viz-viewport'),scroll=viewport?{x:viewport.scrollLeft,y:viewport.scrollTop}:null
  const oldIndex=Number(target.dataset.index),oldTutor=target.querySelector('.exec-tutor')?.textContent
- const template=document.createElement('template');template.innerHTML=traceFrameView(session,code,esc,btn,ic)
+ const template=document.createElement('template');template.innerHTML=deskTools.traceFrameView(session,code,esc,btn,ic)
  const next=template.content,player=target.querySelector('.exec-playback-slot'),canvas=target.querySelector('.exec-canvas-slot'),teaching=target.querySelector('.exec-teaching-slot'),debug=target.querySelector('.exec-debug-slot'),nextPlayer=next.querySelector('.exec-playback'),currentPlayer=player.querySelector('.exec-playback')
  if(currentPlayer&&nextPlayer){
   // Keep the native range in the DOM so a drag or keyboard scrub never loses its target.
@@ -209,7 +214,7 @@ function renderLiveFrame(){
  if(previewOpen&&target.querySelector('.exec-input-preview'))target.querySelector('.exec-input-preview').open=true
  if(debugOpen&&target.querySelector('.exec-debug-details'))target.querySelector('.exec-debug-details').open=true
  const nextViewport=target.querySelector('.viz-viewport');if(scroll&&nextViewport){nextViewport.scrollLeft=scroll.x;nextViewport.scrollTop=scroll.y}
- mountVisualLab(target.querySelector('.visual-lab'),session,code,before,renderLiveFrame)
+ deskTools.mountVisualLab(target.querySelector('.visual-lab'),session,code,before,renderLiveFrame)
  if(motionAllowed()&&document.documentElement.dataset.motion!=='calm'){
   const newTutor=target.querySelector('.exec-tutor')
   if(newTutor&&oldTutor!==newTutor.textContent){
@@ -223,24 +228,24 @@ function renderLiveFrame(){
 async function openExecution(){
  stop();stopTracePlayback();const problem=id,meta=(await loadTraceCatalog())[problem];if(id!==problem||page!=='desk')return;if(!meta)throw Error('Example format unavailable.')
  const guide=guideFor(problem);liveExecution={id:problem,meta,context:{id:problem,profile:guide.profile,why:guide.why},raw:JSON.stringify(meta.input),index:0,running:false,result:null,speed:1};noteHelp(2)
- popup('Live C++ visualiser',traceDialogView(liveExecution,meta,esc,btn));renderLiveFrame();return executeCustom()
+ popup('Live C++ visualiser',deskTools.traceDialogView(liveExecution,meta,esc,btn));renderLiveFrame();return executeCustom()
 }
 async function executeCustom(returnToPlayback=false){
  const session=liveExecution;if(!session||session.running)return
  stopTracePlayback();const error=$('#exec-error');error.textContent='';session.raw=$('#exec-input').value
- let input;try{input=validateTraceInput(session.raw,session.meta)}catch(e){error.textContent=e.message;return}
+ let input;try{input=deskTools.validateTraceInput(session.raw,session.meta)}catch(e){error.textContent=e.message;return}
  session.input=input;session.running=true;session.result=null;session.index=0;session.vizSelected=null;session.vizLane=null;session.vizOffsets={};session.vizZoom=1;session.predictionOpen=false;session.predictionResult=null;renderLiveFrame()
- try{const result=await runTrace(session.id,input);if(liveExecution!==session||!modal.open)return;session.result=result}
+ try{const result=await deskTools.runTrace(session.id,input);if(liveExecution!==session||!modal.open)return;session.result=result}
  catch(e){if(liveExecution===session&&modal.open)error.textContent=e.message}
  finally{if(liveExecution===session){session.running=false;renderLiveFrame();if(returnToPlayback&&session.result&&matchMedia('(max-width:760px)').matches){$('#exec-step')?.focus({preventScroll:true});$('.exec-playback-slot')?.scrollIntoView({block:'start',behavior:motionAllowed()?'smooth':'auto'})}}}
 }
 function setExecutionStep(value,prediction=null){const session=liveExecution;if(!session?.result)return;session.index=Math.max(0,Math.min(session.result.frames.length,value));session.predictionOpen=false;session.predictionText='';session.predictionResult=prediction;renderLiveFrame()}
 function toggleExecutionPlay(){const session=liveExecution;if(!session?.result)return;if(session.playing){stopTracePlayback();return renderLiveFrame()}if(session.index===session.result.frames.length)session.index=0;session.playing=true;session.predictionOpen=false;renderLiveFrame();traceClock=setInterval(()=>{if(liveExecution!==session||!modal.open){stopTracePlayback();return}if(session.index>=session.result.frames.length-1){stopTracePlayback();setExecutionStep(session.result.frames.length)}else setExecutionStep(session.index+1)},800/(session.speed||1))}
-modal.addEventListener('close',()=>{if(liveExecution&&!modal.open){stopTracePlayback();cancelTrace();liveExecution=null}})
+modal.addEventListener('close',()=>{if(liveExecution&&!modal.open){stopTracePlayback();deskTools.cancelTrace();liveExecution=null}})
 let sampleRequested=false
 function requestTraceSamples(){if(!sampleRequested){sampleRequested=true;loadTraceSamples()}}
 
-const guideFor=problem=>{if(!guides.has(problem))guides.set(problem,lessonGuide(problem,L[problem]));return guides.get(problem)}
+const guideFor=problem=>{if(!guides.has(problem))guides.set(problem,deskTools.lessonGuide(problem,L[problem]));return guides.get(problem)}
 function coachSession(problem=id){
  if(!coachSessions.has(problem))coachSessions.set(problem,{})
  return coachSessions.get(problem)
@@ -334,14 +339,14 @@ function lesson(){
  if(!q)return '<div class="reading"><h2>Your task</h2><p>Try the problem on LeetCode. You can time and log the attempt here.</p>'+lc(id)+emptyAttemptHistory()+'</div>'
  const guide=guideFor(id),session=coachSession(),shared={question:q,guide,esc,btn,ic}
  if(tab==='Practice')return '<article class="coach-page practice-page"><div class="coach-intro"><span class="coach-eyebrow">INDEPENDENT PRACTICE</span><h2>Your task</h2><p>'+esc(q[0])+'</p><p class="muted">Read the full constraints on LeetCode and sketch an approach before opening help.</p><div class="coach-actions">'+lc(id)+btn('tab:Hints','Get progressive hints','Lightbulb','btn')+btn('tab:Recall','Test pattern recognition','Lightbulb','btn')+'</div></div>'+emptyAttemptHistory()+'</article>'
- if(tab==='Hints')return hintsView({...shared,depth:hintDepth(),showHinglish:!!session.hinglish})
- if(tab==='C++')return solutionView({...shared,selected:session.line,hilite})
- if(tab==='Recall')return recallView({...shared,selected:session.choice,followupOpen:!!session.followup})
- requestTraceSamples();return explanationView({...shared,related:coachRelated(q),concrete:workedExecutionView(traceSamples[id],q,esc,btn)})
+ if(tab==='Hints')return deskTools.hintsView({...shared,depth:hintDepth(),showHinglish:!!session.hinglish})
+ if(tab==='C++')return deskTools.solutionView({...shared,selected:session.line,hilite})
+ if(tab==='Recall')return deskTools.recallView({...shared,selected:session.choice,followupOpen:!!session.followup})
+ requestTraceSamples();return deskTools.explanationView({...shared,related:coachRelated(q),concrete:deskTools.workedExecutionView(traceSamples[id],q,esc,btn)})
 }
 const hasQuestionAttempts=problem=>!!(latest(problem)||latest(problem,peer?.records||{}))
 function emptyAttemptHistory(){return hasQuestionAttempts(id)?'':'<section class="attempt-history"><h3>Attempt history</h3><p class="muted">No attempts yet.</p></section>'}
-function analyzeQuestionCode(problem,code){const lesson=L[problem];return analyzeCppComplexity(code,lesson?{code:lesson[4],complexity:lesson[5]}:null)}
+function analyzeQuestionCode(problem,code){const lesson=L[problem];return deskTools.analyzeCppComplexity(code,lesson?{code:lesson[4],complexity:lesson[5]}:null)}
 function comparedAttempts(problem,records){
  return (records[problem]||[]).map((attempt,index)=>({attempt,index,code:typeof attempt.cpp==='string'&&attempt.cpp.trim()?attempt.cpp:'',analysis:analyzeQuestionCode(problem,attempt.cpp)})).reverse()
 }
@@ -358,8 +363,8 @@ function attemptEntry(entry,own,showCode=true){
  const {attempt,index,code}=entry
  const explanation=attempt.approach?'<p class="attempt-approach">'+esc(attempt.approach)+'</p>':''
  const empty=own?'No code saved.':Object.hasOwn(attempt,'cpp')?'No code was saved for this attempt.':'Waiting for the shared attempt to sync.'
- const codeView=showCode?(code?'<pre class="attempt-code" tabindex="0" aria-label="Submitted C++ code"><code>'+highlightCpp(code)+'</code></pre>':'<p class="muted">'+empty+'</p>'):''
- const time=solutionComplexity(attempt,'time',entry.analysis).value,space=solutionComplexity(attempt,'space',entry.analysis).value
+ const codeView=showCode?(code?'<pre class="attempt-code" tabindex="0" aria-label="Submitted C++ code"><code>'+deskTools.highlightCpp(code)+'</code></pre>':'<p class="muted">'+empty+'</p>'):''
+ const time=deskTools.solutionComplexity(attempt,'time',entry.analysis).value,space=deskTools.solutionComplexity(attempt,'space',entry.analysis).value
  const bounds=time||space?'<div class="attempt-complexities">'+(time?'<span>Time <code>'+esc(time)+'</code></span>':'')+(space?'<span>Space <code>'+esc(space)+'</code></span>':'')+'</div>':''
  const edit=own?btn('editAttemptCode:'+index,code?'Edit solution':'Add code or analysis','Code','btn attempt-edit'):''
  return '<div class="entry shared-attempt"><div class="attempt-heading">'+status(attempt)+' <small>'+when(attempt.time)+'</small></div>'+explanation+bounds+codeView+edit+'</div>'
@@ -381,10 +386,10 @@ function comparisonMarkup(problem,featured=false){
  const partnerContent=!peer?'<p class="muted">Connect and verify your study partner to share solutions.</p>'+btn('invite','Study room','Users'):!unlocked?'<p class="muted">Log your own attempt to unlock your partner’s shared solution.</p>':canCompare?attemptEntry(right,false,false):history(partner,false,featured)
  const columns='<section class="comparison-column"><h3>'+avatar(me())+(featured||canCompare?'Your solution':'Your attempts')+'</h3>'+ownContent+'</section><section class="comparison-column"><h3>'+avatar(peer?.name||'Partner','second')+esc(peer?.name||'Partner')+'</h3>'+partnerContent+'</section>'
  const partnerAnalysis=right?.attempt&&Object.hasOwn(right.attempt,'cpp')?right.attempt:null
- const analysis=left?approachComparisonView(left.attempt,partnerAnalysis,peer?.name||'Partner',{open:openApproachComparisons.has(problem),ownAnalysis:left.analysis,partnerAnalysis:partnerAnalysis?right.analysis:null,editButton:btn('editAttemptCode:'+left.index,'Edit code or correct estimate','Code','btn')}):''
+ const analysis=left?deskTools.approachComparisonView(left.attempt,partnerAnalysis,peer?.name||'Partner',{open:openApproachComparisons.has(problem),ownAnalysis:left.analysis,partnerAnalysis:partnerAnalysis?right.analysis:null,editButton:btn('editAttemptCode:'+left.index,'Edit code or correct estimate','Code','btn')}):''
  if(!canCompare)return columns+analysis
  const ownHistory=otherAttempts(own,left,true),partnerHistory=otherAttempts(partner,right,false)
- return columns+analysis+codeComparisonView(left.code,right.code,peer.name)+(ownHistory?'<div class="comparison-history comparison-history-own">'+ownHistory+'</div>':'')+(partnerHistory?'<div class="comparison-history comparison-history-partner">'+partnerHistory+'</div>':'')
+ return columns+analysis+deskTools.codeComparisonView(left.code,right.code,peer.name)+(ownHistory?'<div class="comparison-history comparison-history-own">'+ownHistory+'</div>':'')+(partnerHistory?'<div class="comparison-history comparison-history-partner">'+partnerHistory+'</div>':'')
 }
 function questionSolutions(problem){
  if(!hasQuestionAttempts(problem))return ''
@@ -405,8 +410,8 @@ function openComparison(problem){
 let editingSharedAttempt=null
 function analysisFields(attempt={},problem=id){
  const common=['O(1)','O(log n)','O(n)','O(n log n)','O(n^2)','O(n^3)','O(2^n)','O(n!)','O(n + m)','O(V + E)']
- const preview=typeof attempt.cpp==='string'&&attempt.cpp.trim()?automaticAnalysisPreview(analyzeQuestionCode(problem,attempt.cpp)):automaticAnalysisPreview(null)
- return '<div id="automatic-analysis-preview" class="automatic-analysis-preview" data-problem="'+problem+'" aria-live="polite">'+preview+'</div><details class="attempt-analysis-details"><summary>Optional complexity corrections</summary><div class="attempt-analysis-fields">'+field('Approach category (optional)','<select id="attempt-strategy"><option value="">Automatic detection</option>'+strategyOptions.map(([key,label])=>'<option value="'+key+'"'+(attempt.strategy===key?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>')+'<div class="complexity-inputs">'+field('Time complexity override','<input id="attempt-time-complexity" list="complexity-options" maxlength="100" spellcheck="false" placeholder="Automatic" value="'+esc(attempt.timeComplexity)+'">')+field('Auxiliary space override','<input id="attempt-space-complexity" list="complexity-options" maxlength="100" spellcheck="false" placeholder="Automatic" value="'+esc(attempt.spaceComplexity)+'">')+'</div>'+field('Time bound assumption (optional)','<select id="attempt-time-basis">'+timeBasisOptions.map(([key,label])=>'<option value="'+key+'"'+(attempt.timeBasis===key?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>')+'<datalist id="complexity-options">'+common.map(value=>'<option value="'+value+'"></option>').join('')+'</datalist><p class="muted">Leave these fields empty to use automatic estimates. Fill them only if you want to correct or specify the analysis.</p>'+btn('clearComplexityOverrides','Use automatic estimates','RotateCcw','btn')+'</div></details>'
+ const preview=typeof attempt.cpp==='string'&&attempt.cpp.trim()?deskTools.automaticAnalysisPreview(analyzeQuestionCode(problem,attempt.cpp)):deskTools.automaticAnalysisPreview(null)
+ return '<div id="automatic-analysis-preview" class="automatic-analysis-preview" data-problem="'+problem+'" aria-live="polite">'+preview+'</div><details class="attempt-analysis-details"><summary>Optional complexity corrections</summary><div class="attempt-analysis-fields">'+field('Approach category (optional)','<select id="attempt-strategy"><option value="">Automatic detection</option>'+deskTools.strategyOptions.map(([key,label])=>'<option value="'+key+'"'+(attempt.strategy===key?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>')+'<div class="complexity-inputs">'+field('Time complexity override','<input id="attempt-time-complexity" list="complexity-options" maxlength="100" spellcheck="false" placeholder="Automatic" value="'+esc(attempt.timeComplexity)+'">')+field('Auxiliary space override','<input id="attempt-space-complexity" list="complexity-options" maxlength="100" spellcheck="false" placeholder="Automatic" value="'+esc(attempt.spaceComplexity)+'">')+'</div>'+field('Time bound assumption (optional)','<select id="attempt-time-basis">'+deskTools.timeBasisOptions.map(([key,label])=>'<option value="'+key+'"'+(attempt.timeBasis===key?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>')+'<datalist id="complexity-options">'+common.map(value=>'<option value="'+value+'"></option>').join('')+'</datalist><p class="muted">Leave these fields empty to use automatic estimates. Fill them only if you want to correct or specify the analysis.</p>'+btn('clearComplexityOverrides','Use automatic estimates','RotateCcw','btn')+'</div></details>'
 }
 let analysisTimer
 document.addEventListener('input',event=>{
@@ -415,7 +420,7 @@ document.addEventListener('input',event=>{
  clearTimeout(analysisTimer)
  analysisTimer=setTimeout(()=>{
   const preview=$('#automatic-analysis-preview');if(!preview||!input.isConnected)return
-  preview.innerHTML=automaticAnalysisPreview(input.value.trim()?analyzeQuestionCode(Number(preview.dataset.problem),input.value):null)
+  preview.innerHTML=deskTools.automaticAnalysisPreview(input.value.trim()?analyzeQuestionCode(Number(preview.dataset.problem),input.value):null)
  },220)
 })
 function readAttemptAnalysis(){return {strategy:$('#attempt-strategy').value,timeComplexity:$('#attempt-time-complexity').value.trim(),spaceComplexity:$('#attempt-space-complexity').value.trim(),timeBasis:$('#attempt-time-basis').value}}
@@ -441,14 +446,21 @@ function resetStudyTimer(){
  queueSave('Timer reset');updateTimerButtons(false)
 }
 function desk(){
+ if(!deskTools){
+  shell('<main class="wide desk-loading"><div class="study-page-head"><div><h1>Study desk</h1><p role="status">'+(deskLoadError?'The lessons could not load.':'Loading the study desk…')+'</p></div>'+(deskLoadError?btn('retryDesk','Try again','RotateCcw'):'')+'</div></main>')
+  if(!deskLoadError)loadDesk()
+  return
+ }
  if(currentPractice())return practiceDesk()
+ if(!L[id]&&tab!=='Notes')tab='Practice'
+ if(tab==='Visualise')step=Math.min(step,model().steps.length-1)
  const q=rows[id],tabs=L[id]?['Practice','Hints','Visualise','Lesson','C++','Recall','Notes']:['Practice','Notes'],selected=tabs.indexOf(tab)
  const state=latest(id),statusText=state?state.result==='Stuck'?'Needs review':state.result==='Old'?'Previously solved':'Solved':'New problem'
  const tabbar='<div class="tabs" role="tablist" aria-label="Study modes">'+tabs.map((t,index)=>'<button type="button" class="desk-tab '+(tab===t?'active':'')+'" id="desk-tab-'+index+'" role="tab" data-a="tab:'+t+'" aria-controls="lesson" aria-selected="'+(tab===t)+'" tabindex="'+(tab===t?0:-1)+'">'+(tab===t?'<i class="tab-indicator" aria-hidden="true"></i>':'')+ic(deskTabIcons[t],16)+'<span>'+t+'</span></button>').join('')+'</div>'
  const summary='<div class="desk-context"><span>'+ic('BookOpen',15)+' Problem #'+id+'</span>'+(tab==='Recall'?'':'<span>'+esc(topics[id])+'</span>')+'<span class="desk-problem-status '+(state&&state.result!=='Stuck'?'complete':'')+'">'+ic(state&&state.result!=='Stuck'?'CircleCheck':state?'RotateCcw':'Circle',13)+statusText+'</span></div>'
  const session='<section class="side-card session-card"><div class="card-heading"><h2>Study session</h2><span class="session-state">'+(clock.start?'Running':clock.ms?'Paused':'Ready')+'</span></div><div class="session-timer"><div class="timer-controls">'+timerButton()+timerResetButton()+'</div><small>Time on this question</small></div><div class="actions">'+btn('log','Log attempt','Check','primary')+btn('compare','Compare',peer&&latest(id)?'Users':'LockKeyhole')+'</div>'+(hasSolved(S.records[id])?btn('cold:'+id,'Cold re-solve','RotateCcw','btn'):'')+'</section>'
  const partners='<section class="side-card partner-card"><div class="card-heading"><h2>Study partners</h2>'+ic('Users',18)+'</div>'+pair()+'</section>'
- const outline=tab==='Visualise'?timeline():tab==='Lesson'?lessonOutlineView():queue(D.days[day-1][2])
+ const outline=tab==='Visualise'?timeline():tab==='Lesson'?deskTools.lessonOutlineView():queue(D.days[day-1][2])
  shell('<main class="desk" data-desk-tab="'+tab+'" data-problem="'+id+'"><div class="desk-heading">'+summary+'<div class="headline"><h1>'+esc(q[3])+'</h1>'+lc(id)+'</div><div class="desk-mobile-session"><div><small>Study timer</small>'+timerButton('time desk-mini-time')+timerResetButton(true)+'</div>'+btn('log','Log attempt','Check','primary')+'</div></div><section class="desk-workspace">'+tabbar+questionSolutions(id)+'<section id="lesson" role="tabpanel" aria-labelledby="desk-tab-'+selected+'">'+lesson()+'</section></section></main><aside class="desk-sidebar">'+session+'<section id="steps" class="side-card steps-card">'+outline+'</section>'+partners+'<div class="bottom">'+btn('today','Today’s questions','ListChecks')+'</div></aside>')
 }
 function practiceDesk(){
@@ -481,7 +493,7 @@ const queue=ids=>'<h3>Today’s core</h3>'+ids.map(i=>btn('q:'+i,esc(rows[i][3])
 function table(ids,details=false){
  const heading='<div class="tr th"><span>Problem</span><span>You</span><span>'+esc(peer?.name||'Partner')+'</span></div>'
  return '<div class="table '+(details?'bank-table':'')+'">'+heading+ids.map(i=>{
-  const row=rows[i],problem=details?'<span class="bank-question"><span class="bank-number">#'+i+'</span><span class="bank-question-copy"><strong>'+esc(row[3])+'</strong><small>'+esc(L[i]?.[9]||topics[i])+' · '+esc(row[1])+'</small></span></span>':'<span><small>'+i+'</small>'+esc(row[3])+'</span>'
+  const row=rows[i],problem=details?'<span class="bank-question"><span class="bank-number">#'+i+'</span><span class="bank-question-copy"><strong>'+esc(row[3])+'</strong><small>'+esc(lessonPattern(i)||topics[i])+' · '+esc(row[1])+'</small></span></span>':'<span><small>'+i+'</small>'+esc(row[3])+'</span>'
   return '<button class="tr" data-a="q:'+i+'">'+problem+status(latest(i))+(peer?status(latest(i,peer.records)):'<span class="muted">—</span>')+'</button>'
  }).join('')+'</div>'
 }
@@ -521,6 +533,7 @@ function library(){
 return title('Study library','Patterns & interviews')+'<p>Pick a pattern to practise its decision rule, or rehearse one of your target companies.</p><div class="switches">'+btn('patterns','Patterns','Layers',mode==='patterns'?'primary':'btn')+btn('companies','Companies','Users',mode==='companies'?'primary':'btn')+'</div><div class="library-grid">'+(mode==='patterns'?families.map(([name,cue,rule,ex,test,ids])=>'<details class="block library-block"><summary><span class="library-summary">'+ic('Layers',20)+'<span><strong>'+esc(name)+'</strong><small>'+esc(cue)+'</small></span></span><span class="library-progress" aria-label="'+ids.filter(done).length+' of '+ids.length+' problems completed" title="Completed questions"><b class="library-count">'+ids.filter(done).length+' / '+ids.length+'</b><i><em style="--phase-fill:'+Math.round(100*ids.filter(done).length/Math.max(1,ids.length))+'%"></em></i></span></summary><div class="chapter"><h3>When it fits</h3><p>'+cue+'</p><h3>How to reason</h3><p>'+rule+'</p><blockquote>'+ex+'</blockquote><h3>Test yourself</h3><p>'+test+'</p>'+table(ids)+'</div></details>').join(''):'<p>These are practice adaptations of candidate reports from different years and campuses. They do not predict a recruiting round.</p>'+rehearsals.map(([name,ids,refs,task])=>'<details class="block"><summary>'+name+'</summary><div class="chapter"><h3>Rehearsal</h3><p>'+task+'</p>'+table(ids)+'<h3>Reported interviews</h3>'+refs.map(r=>'<p><a target="_blank" rel="noopener" href="'+esc(D.refs[r][1])+'">'+esc(D.refs[r][0])+'</a></p>').join('')+'</div></details>').join(''))+'</div>'
 }
 let mode='patterns'
+const roadmapPhases=new Map()
 
 function sanitise(raw){
  const obj=raw.state||raw
@@ -556,19 +569,18 @@ function profile(){
  const account='<section class="settings-account"><h3>Profile & data</h3><div class="settings-block">'+field('Display name','<input id="name" value="'+esc(U.name)+'" maxlength="26">')+field('Starting LeetCode count','<input type="number" min="0" max="10000" id="baseCount" value="'+(S.baseline??0)+'">')+btn('rename','Save profile','Check','primary')+'</div><div class="settings-block"><h4>Progress backup</h4><p>Export your private notes and code, or restore a progress backup.</p>'+btn('export','Export JSON','Download')+field('Restore a progress backup','<input id="backup" type="file" accept=".json,application/json">')+btn('restore','Import selected file','History')+'<p class="muted">Restoring replaces your study data after confirmation.</p></div><div class="settings-block"><h4>Account security</h4><p>Replace your recovery code and sign out other devices if it may have been exposed.</p>'+btn('rotateRecovery','Replace recovery code','LockKeyhole')+'<button type="button" class="btn" id="logout">Sign out</button></div></section>'
  popup('Settings','<div class="settings-layout">'+window.TandemTheme.picker()+account+'</div>')
 }
-const context=()=>({S,peer,U,D,L,rows,topics,me,esc,btn,ic,offset:recapOffset})
+const context=()=>({S,peer,U,D,rows,topics,me,esc,btn,ic,offset:recapOffset})
 function makePlan(){return {...adaptivePlan({records:S.records,bank:D.bank,topics,core:D.days[day-1][2],target:S.studyTarget||5}),day}}
 function currentPlan(){const p=S.plan;return p?.date===localDay()&&p.day===day&&p.target===(S.studyTarget||5)&&Array.isArray(p.items)&&p.items.every(item=>rows[item.id])?p:makePlan()}
 function ensurePlan(){const p=currentPlan();if(p!==S.plan){S.plan=p;queueSave('')}}
 function restorePosition(){
  const position=S.resume
  if(!position||!rows[position.id])return
- id=Number(position.id);tab=['Practice','Hints','Visualise','Lesson','C++','Recall','Notes'].includes(position.tab)&&L[id]?position.tab:position.tab==='Notes'?'Notes':'Practice'
+ id=Number(position.id);tab=['Practice','Hints','Visualise','Lesson','C++','Recall','Notes'].includes(position.tab)?position.tab:'Practice'
  hint=Math.min(3,Math.max(0,Number(position.hint)||0));step=Math.max(0,Number(position.step)||0)
  custom={};if(examples[id]&&Array.isArray(position.input)&&typeof position.input[0]==='string')try{trace(id,...position.input);custom[id]=position.input}catch{}
  clock={ms:Math.max(0,Number(position.clock?.ms)||0),hint,...(Number.isInteger(position.clock?.hintDepth)?{hintDepth:Math.max(0,Math.min(4,position.clock.hintDepth))}:{})}
  if(Number.isFinite(position.clock?.start)&&position.clock.start<=Date.now()&&Date.now()-position.clock.start<86400000)clock.start=position.clock.start
- if(tab==='Visualise')step=Math.min(step,model().steps.length-1)
 }
 function rememberPosition(immediate=true){
  const value={id,tab,step,hint,clock:{ms:clock.ms||0,...(Number.isInteger(clock.hintDepth)?{hintDepth:Math.max(0,Math.min(4,clock.hintDepth))}:{}),...(clock.start?{start:clock.start}:{})},...(custom[id]?{input:custom[id]}:{})}
@@ -631,7 +643,8 @@ if(page==='map'){
  '<section class="roadmap-overview"><div class="roadmap-overview-icon">'+ic('Map',27)+'</div><div><small>Current day</small><strong>Day '+day+' <em>of 90</em></strong><p>'+esc(t)+'</p></div><div class="roadmap-overview-progress"><div><span>Core assignments completed</span><b>'+finished+' / '+assigned.length+'</b></div><i><em style="--phase-fill:'+progress+'%"></em></i></div></section>'+
  D.groups.map(([a,b,name])=>{
   const dates=D.days.slice(a-1,b),ids=dates.flatMap(d=>d[2]),complete=ids.filter(done).length,phase=Math.round(complete*100/Math.max(1,ids.length)),current=day>=a&&day<=b
-  return '<details class="block roadmap-phase '+(current?'current-phase':'')+'" '+(current?'open':'')+'><summary><span class="phase-copy"><small>Days '+String(a).padStart(2,'0')+' – '+b+'</small><strong>'+esc(name)+'</strong></span><span class="phase-summary-progress"><b>'+complete+' / '+ids.length+'</b><i><em style="--phase-fill:'+phase+'%"></em></i></span></summary>'+dates.map(([j,x,c])=>'<button data-a="day:'+j+'" class="maprow '+(day===j?'selected':'')+'"><small>Day '+j+'</small><span class="map-day-title">'+esc(x)+(day===j?'<span class="phase-current-label">Current</span>':'')+'</span><span class="map-day-progress"><b>'+c.filter(done).length+' / '+c.length+'</b><i><em style="--day-progress:'+Math.round(c.filter(done).length/Math.max(1,c.length)*100)+'%"></em></i></span></button>').join('')+'</details>'
+  const open=roadmapPhases.get(String(a))??current
+  return '<details class="block roadmap-phase '+(current?'current-phase':'')+'" data-phase-start="'+a+'" '+(open?'open':'')+'><summary><span class="phase-copy"><small>Days '+String(a).padStart(2,'0')+' – '+b+'</small><strong>'+esc(name)+'</strong></span><span class="phase-summary-progress"><b>'+complete+' / '+ids.length+'</b><i><em style="--phase-fill:'+phase+'%"></em></i></span></summary>'+dates.map(([j,x,c])=>'<button data-a="day:'+j+'" class="maprow '+(day===j?'selected':'')+'"><small>Day '+j+'</small><span class="map-day-title">'+esc(x)+(day===j?'<span class="phase-current-label">Current</span>':'')+'</span><span class="map-day-progress"><b>'+c.filter(done).length+' / '+c.length+'</b><i><em style="--day-progress:'+Math.round(c.filter(done).length/Math.max(1,c.length)*100)+'%"></em></i></span></button>').join('')+'</details>'
  }).join('')
 }
 if(page==='bank')return title('515 questions','Problem bank')+'<div class="tools bank-tools"><label class="bank-search-field">'+ic('Search',18)+'<input type="search" id="find" aria-label="Search problems" placeholder="Find by title, LC number or pattern" value="'+esc(search)+'"></label><label class="bank-filter-field">'+ic('SlidersHorizontal',17)+'<select id="filter" aria-label="Filter problems">'+['All','Core','Stretch','Swap','Review','With lesson','Unsolved'].map(x=>'<option '+(x===filter?'selected':'')+'>'+x+'</option>').join('')+'</select></label></div><div id="results">'+results()+'</div>'
@@ -646,8 +659,20 @@ if(page==='mock'){
 if(page==='room')return '<div class="study-page-head together-head"><div><small>PRIVATE STUDY SPACE</small><h1>Together</h1><div class="together-people">'+avatar(me())+(peer?avatar(peer.name,'second'):'')+'<span>'+(peer?esc(me())+' & '+esc(peer.name)+' · '+(peer.online?'Partner online':'Partner offline'):'Your private workspace')+'</span></div></div>'+btn('invite',peer?'Manage room':'Invite partner','Users','primary')+'</div>'+teamView(context())+activityView(context())+'<div class="study-two-col">'+recapView(context())+weaknessView({...context(),shared:true})+'</div><section class="study-section"><h2>Today · Day '+day+'</h2>'+table(all(day))+'</section>'+(peer?'<section class="study-section"><h2>Discussion</h2><div class="tools"><input id="message" placeholder="Ask a question or share a tip" maxlength="500">'+btn('send','Send','Send','primary')+'</div>'+[...S.chat.filter(m=>m.room===U.room).map(m=>({...m,n:me()})),...peer.chat.map(m=>({...m,n:peer.name}))].sort((a,b)=>b.t-a.t).map(m=>'<div class="entry"><b>'+esc(m.n)+'</b> <small>'+when(m.t)+'</small><p>'+esc(m.text)+'</p></div>').join('')+'</section>':'')+'<section class="study-section"><h2>Recent activity</h2>'+loglist()+'</section>'
 if(page==='stats')return '<div class="study-page-head"><div><small>PERSONAL PROGRESS</small><h1>Insights</h1><p>Understand what is improving and what needs more work.</p></div>'+btn('export','Export JSON','Download')+'</div>'+statSummary()+activityView({...context(),peer:null})+'<div class="study-two-col">'+weaknessView({...context(),peer:null})+recapView({...context(),peer:null})+'</div><section class="study-section"><h2>Curriculum coverage</h2><p>'+mycount()+' questions completed · '+due().length+' due for review</p>'+D.groups.map(([a,b,g])=>{let ids=D.days.slice(a-1,b).flatMap(d=>d[2]);return '<div class="metric"><span>'+g+'</span><progress value="'+ids.filter(done).length+'" max="'+ids.length+'"></progress><b>'+ids.filter(done).length+' / '+ids.length+'</b></div>'}).join('')+'</section><section class="study-section"><h2>Striver A2Z</h2><p>Enter the item count you’ve completed on the <a href="https://takeuforward.org/prep-hub/strivers-a2z-dsa-sheet" target="_blank" rel="noopener">original sheet</a>.</p>'+D.az.map(([name,n,d,tip],j)=>'<label class="metric"><span>'+name+'<small>'+tip+'</small></span><input data-az="'+j+'" type="number" value="'+(S.az[j]||0)+'" min="0" max="'+n+'"> / '+n+'</label>').join('')+'</section>'
 }
-function results(){let ids=D.bank.filter(([d,k,i,t,p])=>([i,t,p,L[i]?.[9]].join(' ').toLowerCase().includes(search.toLowerCase()))&&(!filter||filter==='All'||k===filter||filter==='With lesson'&&L[i]||filter==='Unsolved'&&!done(i))).map(x=>x[2]);return '<div class="bank-result-meta"><strong>'+ids.length+' '+(ids.length===1?'question':'questions')+'</strong><small>'+esc(filter||'All')+'</small></div>'+(ids.length?table(ids,true):'<p class="bank-empty">No problems match your search.</p>')}
-function render(){const heatScroll=$('.heat-scroll')?.scrollLeft;if(page==='desk')desk();else shell('<main class="wide view-'+page+(page==='today'?' dashboard':'')+'">'+pageBody()+'</main>');const heat=$('.heat-scroll');if(heat)heat.scrollLeft=heatScroll??heat.scrollWidth;const nav=$('nav'),active=nav?.querySelector('.nav.on');if(nav&&active&&matchMedia('(max-width:680px)').matches)nav.scrollLeft=Math.max(0,active.offsetLeft-nav.clientWidth/2+active.offsetWidth/2)}
+function results(){let ids=D.bank.filter(([d,k,i,t,p])=>([i,t,p,lessonPattern(i)].join(' ').toLowerCase().includes(search.toLowerCase()))&&(!filter||filter==='All'||k===filter||filter==='With lesson'&&lessonPattern(i)||filter==='Unsolved'&&!done(i))).map(x=>x[2]);return '<div class="bank-result-meta"><strong>'+ids.length+' '+(ids.length===1?'question':'questions')+'</strong><small>'+esc(filter||'All')+'</small></div>'+(ids.length?table(ids,true):'<p class="bank-empty">No problems match your search.</p>')}
+function render(){
+ for(const phase of document.querySelectorAll('[data-phase-start]')){
+  const target=phase.dataset.accordionTarget
+  const open=target===undefined?phase.open:target==='true'
+  if(open===phase.classList.contains('current-phase'))roadmapPhases.delete(phase.dataset.phaseStart)
+  else roadmapPhases.set(phase.dataset.phaseStart,open)
+ }
+ const heatScroll=$('.heat-scroll')?.scrollLeft
+ if(page==='desk')desk();else shell('<main class="wide view-'+page+(page==='today'?' dashboard':'')+'">'+pageBody()+'</main>')
+ const heat=$('.heat-scroll');if(heat)heat.scrollLeft=heatScroll??heat.scrollWidth
+ const nav=$('nav'),active=nav?.querySelector('.nav.on')
+ if(nav&&active&&matchMedia('(max-width:680px)').matches)nav.scrollLeft=Math.max(0,active.offsetLeft-nav.clientWidth/2+active.offsetWidth/2)
+}
 
 function stop(){clearInterval(playing);playing=null}
 let activeTransition=null,activeShared=null,transitionRevision=0
@@ -866,6 +891,7 @@ if(a==='mock'&&j)return showMock(j)
 if(a==='begin'){S.mocks[j]={start:Date.now()};queueSave('Timer started');return showMock(j)}
 if(a==='finish'){let scores=[$('#s0').value,$('#s1').value];if(scores.some(v=>!/^[0-5]$/.test(v)))throw Error('Enter both scores from 0 to 5.');S.mocks[j]={scores,score:+scores[0]+ +scores[1]};queueSave();modal.close();return render()}
 if(routes.some(r=>r[0]===a))return goto(a)
+if(a==='retryDesk'){deskLoadError=false;return desk()}
 if(a==='command')return openCommand()
 if(a==='commandOpen'){const target=action.slice('commandOpen:'.length);modal.close();return act(target)}
 if(a==='search'){search='';filter='';goto('bank',false);return $('#find')?.focus()}
